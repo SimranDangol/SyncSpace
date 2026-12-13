@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { createApp } from "./app.js";
 import { config } from "./config.js";
+import { closeDatabase, initializeDatabase } from "./database.js";
 import { logger } from "./logger.js";
 import { attachCollaborationWebSocket } from "./sync/hocuspocus.js";
 
@@ -10,10 +11,6 @@ const CONNECTION_GRACE_PERIOD_MS = 3000;
 const app = createApp();
 const httpServer = createServer(app);
 const closeWebSockets = attachCollaborationWebSocket(httpServer);
-
-httpServer.listen(config.port, () => {
-  logger.info("Server listening", { port: config.port, websocketPath: "/collaboration", environment: config.nodeEnv });
-});
 
 let isShuttingDown = false;
 
@@ -41,6 +38,7 @@ async function shutdown(signal: string, exitCode = 0): Promise<void> {
       httpServer.close((err) => (err ? reject(err) : resolve()));
       httpServer.closeIdleConnections();
     });
+    await closeDatabase();
     clearTimeout(connectionTimer);
     clearTimeout(forceTimer);
     process.exit(exitCode);
@@ -56,6 +54,27 @@ httpServer.on("error", (error) => {
   logger.error("HTTP server error", { error });
   void shutdown("server error", 1);
 });
+
+async function startServer(): Promise<void> {
+  try {
+    await initializeDatabase();
+    httpServer.listen(config.port, () => {
+      logger.info("Server listening", {
+        port: config.port,
+        websocketPath: "/collaboration",
+        environment: config.nodeEnv,
+      });
+    });
+  } catch (error) {
+    logger.error("Server startup failed", { error });
+    await closeDatabase().catch((closeError: unknown) => {
+      logger.error("Failed to close database pool after startup error", { error: closeError });
+    });
+    process.exit(1);
+  }
+}
+
+void startServer();
 
 process.on("unhandledRejection", (reason) => {
   logger.error("Unhandled rejection", { reason });

@@ -1,7 +1,9 @@
 import type { Server as HttpServer } from "node:http";
+import { Database } from "@hocuspocus/extension-database";
 import { Hocuspocus, type WebSocketLike } from "@hocuspocus/server";
 import crossws from "crossws/adapters/node";
 import { config } from "../config.js";
+import { fetchDocumentState, storeDocumentState, waitForPendingDocumentStores } from "../database.js";
 import { logger } from "../logger.js";
 
 type ClientConnection = ReturnType<Hocuspocus["handleConnection"]>;
@@ -9,12 +11,17 @@ type ClientConnection = ReturnType<Hocuspocus["handleConnection"]>;
 const COLLABORATION_PATH = "/collaboration";
 
 /**
- * Shared Hocuspocus instance running inside the Express process.
- *  uses in-memory storage; Postgres persistence and auth hooks are added in later steps.
+ * Shared Hocuspocus instance with Postgres-backed Yjs document state.
  */
 export const hocuspocus = new Hocuspocus({
   name: "syncspace-sync",
   quiet: true,
+  extensions: [
+    new Database({
+      fetch: ({ documentName }) => fetchDocumentState(documentName),
+      store: ({ documentName, state }) => storeDocumentState(documentName, state),
+    }),
+  ],
 });
 
 function isCollaborationPath(rawUrl: string | undefined): boolean {
@@ -84,5 +91,6 @@ export function attachCollaborationWebSocket(httpServer: HttpServer): () => Prom
     hocuspocus.closeConnections();
     hocuspocus.flushPendingStores();
     await wsAdapter.close(1001, "Server shutting down");
+    await waitForPendingDocumentStores();
   };
 }
