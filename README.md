@@ -6,7 +6,9 @@ SyncSpace is a collaborative document editor that keeps working when the network
 
 ## System Architecture
 
-![SyncSpace System Architecture](./docs/system-architecture.svg)
+<p align="center">
+  <img src="./docs/system-architecture.svg" alt="SyncSpace System Architecture" width="460" />
+</p>
 
 ### How it works
 - **Frontend (`web/`, Vercel):** Next.js (TypeScript) with Tiptap, Yjs (CRDT), `y-indexeddb` (local browser persistence across reloads), and `HocuspocusProvider`. Next.js serves only the UI—no Next.js API route handlers.
