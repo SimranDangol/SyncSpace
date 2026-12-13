@@ -1,0 +1,70 @@
+import type { Server as HttpServer } from "node:http";
+import { Hocuspocus, type WebSocketLike } from "@hocuspocus/server";
+import crossws from "crossws/adapters/node";
+
+type ClientConnection = ReturnType<Hocuspocus["handleConnection"]>;
+
+const COLLABORATION_PATH = "/collaboration";
+
+/**
+ * Shared Hocuspocus instance running inside the Express process.
+ * Day 1 Step 3 uses in-memory storage; Postgres persistence and auth hooks are added in later steps.
+ */
+export const hocuspocus = new Hocuspocus({
+  name: "syncspace-sync",
+  quiet: true,
+});
+
+function isCollaborationPath(rawUrl: string | undefined): boolean {
+  const pathname = new URL(rawUrl ?? "/", "http://localhost").pathname;
+  return pathname === COLLABORATION_PATH || pathname.startsWith(`${COLLABORATION_PATH}/`);
+}
+
+/**
+ * Attaches Hocuspocus WebSocket handling to the Node HTTP server at `/collaboration`.
+ * Returns a cleanup callback used during graceful shutdown.
+ */
+export function attachCollaborationWebSocket(httpServer: HttpServer): () => Promise<void> {
+  const connectionsByPeerId = new Map<string, ClientConnection>();
+
+  const wsAdapter = crossws({
+    hooks: {
+      open(peer) {
+        const clientConnection = hocuspocus.handleConnection(
+          peer.websocket as unknown as WebSocketLike,
+          peer.request as Request,
+        );
+        connectionsByPeerId.set(peer.id, clientConnection);
+      },
+      message(peer, message) {
+        connectionsByPeerId.get(peer.id)?.handleMessage(message.uint8Array());
+      },
+      pong(peer) {
+        connectionsByPeerId.get(peer.id)?.touch();
+      },
+      close(peer, event) {
+        connectionsByPeerId.get(peer.id)?.handleClose({
+          code: event.code ?? 1000,
+          reason: event.reason ?? "",
+        });
+        connectionsByPeerId.delete(peer.id);
+      },
+    },
+  });
+
+  httpServer.on("upgrade", (request, socket, head) => {
+    if (!isCollaborationPath(request.url)) {
+      socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+
+    void wsAdapter.handleUpgrade(request, socket, head);
+  });
+
+  return async () => {
+    hocuspocus.closeConnections();
+    hocuspocus.flushPendingStores();
+    await wsAdapter.close(1001, "Server shutting down");
+  };
+}
