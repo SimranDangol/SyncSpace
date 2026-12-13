@@ -1,8 +1,8 @@
 import { createServer } from "node:http";
 import { createApp } from "./app.js";
 import { config } from "./config.js";
-import { closeDatabase, initializeDatabase } from "./database.js";
 import { logger } from "./logger.js";
+import { closeDatabaseConnections, initializeDatabase } from "./services/database.service.js";
 import { attachCollaborationWebSocket } from "./sync/hocuspocus.js";
 
 const SHUTDOWN_TIMEOUT_MS = 5000;
@@ -38,7 +38,7 @@ async function shutdown(signal: string, exitCode = 0): Promise<void> {
       httpServer.close((err) => (err ? reject(err) : resolve()));
       httpServer.closeIdleConnections();
     });
-    await closeDatabase();
+    await closeDatabaseConnections();
     clearTimeout(connectionTimer);
     clearTimeout(forceTimer);
     process.exit(exitCode);
@@ -67,7 +67,7 @@ async function startServer(): Promise<void> {
     });
   } catch (error) {
     logger.error("Server startup failed", { error });
-    await closeDatabase().catch((closeError: unknown) => {
+    await closeDatabaseConnections().catch((closeError: unknown) => {
       logger.error("Failed to close database pool after startup error", { error: closeError });
     });
     process.exit(1);

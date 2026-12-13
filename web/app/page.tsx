@@ -1,5 +1,5 @@
-import EditorLoader from "./EditorLoader";
+import AuthGate from "./AuthGate";
 
 export default function Home() {
-  return <EditorLoader />;
+  return <AuthGate />;
 }
