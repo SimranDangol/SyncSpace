@@ -81,7 +81,7 @@ function getAwarenessUsers(states: StatesArray): AwarenessUser[] {
   return [...usersByClient.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export default function Editor() {
+export default function Editor({ token }: { token: string }) {
   const [document, setDocument] = useState<Y.Doc | null>(null);
   const [guest, setGuest] = useState<PresenceUser | null>(null);
   const [localPersistenceAvailable, setLocalPersistenceAvailable] = useState(true);
@@ -119,6 +119,7 @@ export default function Editor() {
       document={document}
       guest={guest}
       localPersistenceAvailable={localPersistenceAvailable}
+      token={token}
     />
   ) : (
     <main className="workspace">
@@ -133,10 +134,12 @@ function CollaborativeDocument({
   document,
   guest,
   localPersistenceAvailable,
+  token,
 }: {
   document: Y.Doc;
   guest: PresenceUser;
   localPersistenceAvailable: boolean;
+  token: string;
 }) {
   const [provider, setProvider] = useState<HocuspocusProvider | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<WebSocketStatus>(
@@ -144,12 +147,15 @@ function CollaborativeDocument({
   );
   const [isSynced, setIsSynced] = useState(false);
   const [activeUsers, setActiveUsers] = useState<AwarenessUser[]>([]);
+  const [isReadOnly, setIsReadOnly] = useState(true);
 
   useEffect(() => {
     const provider = new HocuspocusProvider({
       url: COLLABORATION_URL,
       name: DOCUMENT_NAME,
+      token,
       document,
+      onAuthenticated: ({ scope }) => setIsReadOnly(scope === "readonly"),
       onAwarenessUpdate: ({ states }) => setActiveUsers(getAwarenessUsers(states)),
       onStatus: ({ status }) => setConnectionStatus(status),
       onSynced: ({ state }) => setIsSynced(state),
@@ -163,7 +169,7 @@ function CollaborativeDocument({
       isActive = false;
       provider.destroy();
     };
-  }, [document]);
+  }, [document, token]);
 
   const isConnected = connectionStatus === WebSocketStatus.Connected;
   const statusLabel = isConnected
@@ -216,6 +222,7 @@ function CollaborativeDocument({
               document={document}
               provider={provider}
               user={guest}
+              readOnly={isReadOnly}
             />
           ) : (
             <p className="loading-message editor-paper">Connecting your document…</p>
@@ -241,13 +248,16 @@ function CollaborativeEditor({
   document,
   provider,
   user,
+  readOnly,
 }: {
   document: Y.Doc;
   provider: HocuspocusProvider;
   user: PresenceUser;
+  readOnly: boolean;
 }) {
   const editor = useEditor({
     immediatelyRender: false,
+    editable: false,
     extensions: [
       StarterKit.configure({ undoRedo: false }),
       Collaboration.configure({ document }),
@@ -260,6 +270,10 @@ function CollaborativeEditor({
       },
     },
   });
+
+  useEffect(() => {
+    editor?.setEditable(!readOnly);
+  }, [editor, readOnly]);
 
   return (
     <>

@@ -13,6 +13,6 @@ const Editor = dynamic(() => import("./Editor"), {
   ),
 });
 
-export default function EditorLoader() {
-  return <Editor />;
+export default function EditorLoader({ token }: { token: string }) {
+  return <Editor token={token} />;
 }

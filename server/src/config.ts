@@ -7,6 +7,12 @@ const envSchema = z.object({
   CORS_ORIGIN: z.string().trim().min(1).default("http://localhost:3000"),
   DATABASE_URL: z.string().url(),
   JWT_SECRET: z.string().min(32),
+  APP_URL: z.string().url().default("http://localhost:3000"),
+  RESEND_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().trim().min(3).default("SyncSpace <onboarding@resend.dev>"),
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  GOOGLE_CALLBACK_URL: z.string().url().default("http://localhost:1234/auth/google/callback"),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -29,4 +35,10 @@ export const config = Object.freeze({
   corsOrigins,
   databaseUrl: parsed.data.DATABASE_URL,
   jwtSecret: parsed.data.JWT_SECRET,
+  appUrl: parsed.data.APP_URL,
+  resendApiKey: parsed.data.RESEND_API_KEY,
+  emailFrom: parsed.data.EMAIL_FROM,
+  googleClientId: parsed.data.GOOGLE_CLIENT_ID,
+  googleClientSecret: parsed.data.GOOGLE_CLIENT_SECRET,
+  googleCallbackUrl: parsed.data.GOOGLE_CALLBACK_URL,
 });

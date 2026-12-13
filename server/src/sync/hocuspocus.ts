@@ -5,6 +5,9 @@ import crossws from "crossws/adapters/node";
 import { config } from "../config.js";
 import { fetchDocumentState, storeDocumentState, waitForPendingDocumentStores } from "../database.js";
 import { logger } from "../logger.js";
+import { verifyAccessToken } from "../auth/token.js";
+import { findDocumentRole, recordAuditEvent } from "../services/authorization.service.js";
+import { UnauthorizedError, ForbiddenError } from "../errors/AppError.js";
 
 type ClientConnection = ReturnType<Hocuspocus["handleConnection"]>;
 
@@ -16,6 +19,29 @@ const COLLABORATION_PATH = "/collaboration";
 export const hocuspocus = new Hocuspocus({
   name: "syncspace-sync",
   quiet: true,
+  async onAuthenticate({ token, documentName, connectionConfig }) {
+    let userId: string | null = null;
+    try {
+      if (!token) throw new UnauthorizedError();
+      userId = verifyAccessToken(token);
+      const role = await findDocumentRole(documentName, userId);
+      if (!role) {
+        throw new ForbiddenError("Document membership is required", "DOCUMENT_ACCESS_DENIED");
+      }
+
+      connectionConfig.readOnly = role === "VIEWER" || role === "COMMENTER";
+      await recordAuditEvent(documentName, userId, "sync_connection_authenticated");
+      return { userId, role };
+    } catch (error) {
+      await recordAuditEvent(documentName, userId, "sync_connection_rejected");
+      logger.info("Rejected collaboration connection", {
+        documentName,
+        userId,
+        reason: error instanceof Error ? error.message : "authentication_failed",
+      });
+      throw error;
+    }
+  },
   extensions: [
     new Database({
       fetch: ({ documentName }) => fetchDocumentState(documentName),

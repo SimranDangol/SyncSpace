@@ -1,0 +1,86 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model CollaborativeDocument {
+  documentName String   @id @map("document_name") @db.Text
+  state        Bytes    @db.ByteA
+  updatedAt    DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("collaborative_documents")
+}
+
+model User {
+  id                 String                   @id @default(uuid()) @db.Uuid
+  username           String?                  @unique
+  displayName        String                   @map("display_name")
+  email              String?                  @unique
+  passwordHash       String?                  @map("password_hash")
+  emailVerifiedAt    DateTime?                @map("email_verified_at") @db.Timestamptz(6)
+  createdAt          DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  verificationTokens EmailVerificationToken[]
+  ownedDocuments     Document[]               @relation("DocumentOwner")
+  memberships        DocumentMember[]
+
+  @@map("users")
+}
+
+enum DocumentRole {
+  OWNER
+  EDITOR
+  COMMENTER
+  VIEWER
+}
+
+model Document {
+  id        String           @id @db.Text
+  title     String           @db.Text
+  ownerId   String           @map("owner_id") @db.Uuid
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  owner     User             @relation("DocumentOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  members   DocumentMember[]
+
+  @@index([ownerId])
+  @@map("documents")
+}
+
+model DocumentMember {
+  documentId String       @map("document_id") @db.Text
+  userId     String       @map("user_id") @db.Uuid
+  role       DocumentRole
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  document   Document     @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([documentId, userId])
+  @@index([userId])
+  @@map("document_members")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  documentId String?  @map("document_id") @db.Text
+  userId     String?  @map("user_id") @db.Uuid
+  event      String   @db.Text
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([documentId, createdAt])
+  @@map("audit_log")
+}
+
+model EmailVerificationToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  tokenHash String   @unique @map("token_hash") @db.Text
+  userId    String   @map("user_id") @db.Uuid
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("email_verification_tokens")
+}
