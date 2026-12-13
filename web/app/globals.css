@@ -400,6 +400,11 @@ button {
   box-shadow: 0 0 0 3px rgb(67 136 91 / 12%);
 }
 
+.status-indicator.is-reconnecting {
+  background: #d69a42;
+  box-shadow: 0 0 0 3px rgb(214 154 66 / 14%);
+}
+
 .document-shell {
   width: min(100% - 32px, 800px);
   margin: 0 auto;
@@ -439,6 +444,131 @@ button {
   border-radius: 14px;
   background: white;
   box-shadow: 0 18px 50px rgb(40 55 40 / 7%);
+}
+
+.sync-lab {
+  margin-top: 22px;
+  padding: 20px;
+  border: 1px solid #e5e8e1;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgb(40 55 40 / 4%);
+}
+
+.sync-lab-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.sync-lab-heading .eyebrow {
+  margin-bottom: 5px;
+}
+
+.sync-lab-heading h2 {
+  margin: 0;
+  color: #29362b;
+  font-size: 19px;
+  letter-spacing: -.03em;
+}
+
+.sync-lab-state {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #fff5e6;
+  color: #8b6324;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.sync-lab-state.is-connected {
+  background: #edf5ed;
+  color: #315b39;
+}
+
+.sync-lab-state.is-reconnecting {
+  background: #fff5e6;
+  color: #8b6324;
+}
+
+.sync-lab-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sync-lab-control {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #edf0eb;
+  border-radius: 10px;
+  background: #fbfcfa;
+}
+
+.sync-lab-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #3e493e;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.sync-lab-control output {
+  color: #287a59;
+  font-variant-numeric: tabular-nums;
+}
+
+.sync-lab-control small {
+  color: #71806f;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.sync-lab-control input[type="range"] {
+  width: 100%;
+  accent-color: #287a59;
+}
+
+.sync-lab-persistence strong {
+  color: #287a59;
+  font-size: 13px;
+}
+
+.sync-lab-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.sync-lab-buttons button {
+  min-height: 34px;
+  flex: 1;
+  padding: 6px 9px;
+  border: 1px solid #dfe4dc;
+  border-radius: 8px;
+  background: #fff;
+  color: #287a59;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sync-lab-buttons button:hover:not(:disabled) {
+  border-color: #287a59;
+  background: #edf5ed;
+}
+
+.sync-lab-buttons button:disabled {
+  cursor: not-allowed;
+  opacity: .5;
 }
 
 .toolbar {
@@ -610,5 +740,13 @@ button {
     justify-content: center;
     gap: 4px;
     padding: 10px 16px;
+  }
+
+  .sync-lab {
+    padding: 16px;
+  }
+
+  .sync-lab-controls {
+    grid-template-columns: 1fr;
   }
 }
