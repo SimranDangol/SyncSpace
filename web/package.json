@@ -1,5 +1,5 @@
 {
-  "name": "syncspace",
+  "name": "syncspace-web",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -10,8 +10,8 @@
   },
   "dependencies": {
     "@hocuspocus/provider": "^4.10.0",
-    "@hocuspocus/server": "^4.10.0",
     "@tiptap/extension-collaboration": "^3.35.2",
+    "@tiptap/extension-collaboration-caret": "^3.35.2",
     "@tiptap/pm": "^3.35.2",
     "@tiptap/react": "^3.35.2",
     "@tiptap/starter-kit": "^3.35.2",
