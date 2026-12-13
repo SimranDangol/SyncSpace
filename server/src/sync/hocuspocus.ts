@@ -1,6 +1,8 @@
 import type { Server as HttpServer } from "node:http";
 import { Hocuspocus, type WebSocketLike } from "@hocuspocus/server";
 import crossws from "crossws/adapters/node";
+import { config } from "../config.js";
+import { logger } from "../logger.js";
 
 type ClientConnection = ReturnType<Hocuspocus["handleConnection"]>;
 
@@ -8,7 +10,7 @@ const COLLABORATION_PATH = "/collaboration";
 
 /**
  * Shared Hocuspocus instance running inside the Express process.
- * Day 1 Step 3 uses in-memory storage; Postgres persistence and auth hooks are added in later steps.
+ *  uses in-memory storage; Postgres persistence and auth hooks are added in later steps.
  */
 export const hocuspocus = new Hocuspocus({
   name: "syncspace-sync",
@@ -16,8 +18,12 @@ export const hocuspocus = new Hocuspocus({
 });
 
 function isCollaborationPath(rawUrl: string | undefined): boolean {
-  const pathname = new URL(rawUrl ?? "/", "http://localhost").pathname;
-  return pathname === COLLABORATION_PATH || pathname.startsWith(`${COLLABORATION_PATH}/`);
+  try {
+    const pathname = new URL(rawUrl ?? "/", "http://localhost").pathname;
+    return pathname === COLLABORATION_PATH || pathname.startsWith(`${COLLABORATION_PATH}/`);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -59,7 +65,19 @@ export function attachCollaborationWebSocket(httpServer: HttpServer): () => Prom
       return;
     }
 
-    void wsAdapter.handleUpgrade(request, socket, head);
+    const origin = request.headers.origin;
+    if (origin && !config.corsOrigins.includes(origin)) {
+      socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+
+    void wsAdapter.handleUpgrade(request, socket, head).catch((error: unknown) => {
+      logger.error("WebSocket upgrade failed", { error });
+      if (!socket.destroyed) {
+        socket.destroy();
+      }
+    });
   });
 
   return async () => {
