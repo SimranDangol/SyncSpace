@@ -10,7 +10,7 @@ import {
   type StatesArray,
 } from "@hocuspocus/provider";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 
@@ -84,7 +84,7 @@ function getAwarenessUsers(states: StatesArray): AwarenessUser[] {
 export default function Editor({ token }: { token: string }) {
   const [document, setDocument] = useState<Y.Doc | null>(null);
   const [guest, setGuest] = useState<PresenceUser | null>(null);
-  const [localPersistenceAvailable, setLocalPersistenceAvailable] = useState(true);
+  const [localPersistenceAvailable, setLocalPersistenceAvailable] = useState<boolean | null>(null);
 
   useEffect(() => {
     const ydoc = new Y.Doc();
@@ -94,6 +94,7 @@ export default function Editor({ token }: { token: string }) {
     void persistence.whenSynced.then(
       () => {
         if (isActive) {
+          setLocalPersistenceAvailable(true);
           setGuest(getGuestUser());
           setDocument(ydoc);
         }
@@ -138,16 +139,19 @@ function CollaborativeDocument({
 }: {
   document: Y.Doc;
   guest: PresenceUser;
-  localPersistenceAvailable: boolean;
+  localPersistenceAvailable: boolean | null;
   token: string;
 }) {
   const [provider, setProvider] = useState<HocuspocusProvider | null>(null);
+  const providerRef = useRef<HocuspocusProvider | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<WebSocketStatus>(
     WebSocketStatus.Connecting,
   );
   const [isSynced, setIsSynced] = useState(false);
   const [activeUsers, setActiveUsers] = useState<AwarenessUser[]>([]);
   const [isReadOnly, setIsReadOnly] = useState(true);
+  const [isManuallyDisconnected, setIsManuallyDisconnected] = useState(false);
+  const [artificialDelayMs, setArtificialDelayMs] = useState(0);
 
   useEffect(() => {
     const provider = new HocuspocusProvider({
@@ -157,9 +161,13 @@ function CollaborativeDocument({
       document,
       onAuthenticated: ({ scope }) => setIsReadOnly(scope === "readonly"),
       onAwarenessUpdate: ({ states }) => setActiveUsers(getAwarenessUsers(states)),
-      onStatus: ({ status }) => setConnectionStatus(status),
+      onStatus: ({ status }) => {
+        setConnectionStatus(status);
+        if (status !== WebSocketStatus.Connected) setIsSynced(false);
+      },
       onSynced: ({ state }) => setIsSynced(state),
     });
+    providerRef.current = provider;
     let isActive = true;
     queueMicrotask(() => {
       if (isActive) setProvider(provider);
@@ -167,9 +175,17 @@ function CollaborativeDocument({
 
     return () => {
       isActive = false;
+      providerRef.current = null;
       provider.destroy();
     };
   }, [document, token]);
+
+  useEffect(() => {
+    const activeProvider = providerRef.current;
+    if (activeProvider) {
+      activeProvider.configuration.flushDelay = artificialDelayMs || false;
+    }
+  }, [artificialDelayMs, provider]);
 
   const isConnected = connectionStatus === WebSocketStatus.Connected;
   const statusLabel = isConnected
@@ -177,8 +193,26 @@ function CollaborativeDocument({
       ? "Live · Synced"
       : "Live · Syncing"
     : connectionStatus === WebSocketStatus.Connecting
-      ? "Connecting…"
-      : "Disconnected · Reconnecting";
+      ? "Reconnecting"
+      : isManuallyDisconnected
+        ? "Offline"
+        : "Offline · Reconnect available";
+  const isReconnecting = connectionStatus === WebSocketStatus.Connecting;
+
+  function disconnectFromSync() {
+    if (!provider) return;
+    setIsManuallyDisconnected(true);
+    setIsSynced(false);
+    provider.disconnect();
+  }
+
+  function reconnectToSync() {
+    if (!provider) return;
+    setIsManuallyDisconnected(false);
+    setConnectionStatus(WebSocketStatus.Connecting);
+    setIsSynced(false);
+    void provider.connect();
+  }
 
   return (
     <main className="workspace">
@@ -201,7 +235,9 @@ function CollaborativeDocument({
             ))}
           </div>
           <div className="connection-status" role="status" aria-live="polite">
-            <span className={`status-indicator${isConnected ? " is-connected" : ""}`} />
+            <span
+              className={`status-indicator${isConnected ? " is-connected" : isReconnecting ? " is-reconnecting" : ""}`}
+            />
             {statusLabel}
           </div>
         </div>
@@ -236,8 +272,73 @@ function CollaborativeDocument({
             </span>
           </footer>
         </div>
+        <section className="sync-lab" aria-labelledby="sync-lab-title">
+          <div className="sync-lab-heading">
+            <div>
+              <p className="eyebrow">EXPERIMENT WITH YOUR CONNECTION</p>
+              <h2 id="sync-lab-title">Sync Lab</h2>
+            </div>
+            <span className={`sync-lab-state${isConnected ? " is-connected" : isReconnecting ? " is-reconnecting" : ""}`}>
+              {statusLabel}
+            </span>
+          </div>
+          <div className="sync-lab-controls">
+            <div className="sync-lab-control sync-lab-connection">
+              <span className="sync-lab-label">Real connection</span>
+              <div className="sync-lab-buttons">
+                <button
+                  type="button"
+                  onClick={disconnectFromSync}
+                  disabled={!provider || !isConnected}
+                >
+                  Disconnect
+                </button>
+                <button
+                  type="button"
+                  onClick={reconnectToSync}
+                  disabled={!provider || isConnected || isReconnecting}
+                >
+                  Reconnect
+                </button>
+              </div>
+              <small>Disconnect stops updates from travelling to the server.</small>
+            </div>
+            <div className="sync-lab-control">
+              <label className="sync-lab-label" htmlFor="sync-delay">
+                Artificial delay <output htmlFor="sync-delay">{artificialDelayMs} ms</output>
+              </label>
+              <input
+                id="sync-delay"
+                type="range"
+                min="0"
+                max="3000"
+                step="250"
+                value={artificialDelayMs}
+                onChange={(event) => setArtificialDelayMs(Number(event.target.value))}
+              />
+              <small>Delays outgoing edits; it does not disconnect you.</small>
+            </div>
+            <div className="sync-lab-control sync-lab-persistence">
+              <span className="sync-lab-label">Local persistence</span>
+              <strong>
+                {localPersistenceAvailable === null
+                  ? "Checking browser storage…"
+                  : localPersistenceAvailable
+                    ? "Available"
+                    : "Unavailable"}
+              </strong>
+              <small>
+                {localPersistenceAvailable
+                  ? "Offline edits are saved in this browser."
+                  : "This browser could not restore local edits."}
+              </small>
+            </div>
+          </div>
+        </section>
         <p className="demo-notice">
-          This is a shared demo room. Anyone who can reach the server can edit it.
+          {isReadOnly
+            ? "You have read-only access to this shared demo room."
+            : "This is a shared demo room. Only signed-in members can edit it."}
         </p>
       </section>
     </main>
