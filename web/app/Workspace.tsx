@@ -304,8 +304,9 @@ export default function Workspace({
                 </span>
                 <span className="member-main">
                   <span>
-                    {member.displayName}, {member.role.toLowerCase()}
+                    {member.displayName}
                     {member.id === myId ? " (you)" : ""}
+                    {!showControls ? `, ${member.role.toLowerCase()}` : ""}
                   </span>
                   {showControls && (
                     <span className="member-controls">
