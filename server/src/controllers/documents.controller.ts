@@ -2,12 +2,33 @@ import { randomUUID } from "node:crypto";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
-import { BadRequestError, UnauthorizedError } from "../errors/AppError.js";
+import { BadRequestError, ConflictError, UnauthorizedError } from "../errors/AppError.js";
 import { hocuspocus } from "../sync/hocuspocus.js";
 
 const createDocumentSchema = z.strictObject({
   title: z.string().trim().min(1).max(120),
 });
+
+const createBranchSchema = z.strictObject({
+  name: z.string().trim().min(1).max(80),
+  content: z.array(z.string().max(4000)).max(500).optional(),
+});
+
+const mergeBranchSchema = z.strictObject({
+  mergedSections: z.array(z.number().int().nonnegative()).max(500),
+  conflictSections: z.array(z.number().int().nonnegative()).max(500).optional(),
+});
+
+async function closeDocumentAndBranchConnections(documentId: string): Promise<void> {
+  const branches = await prisma.documentBranch.findMany({
+    where: { documentId },
+    select: { documentName: true },
+  });
+  hocuspocus.closeConnections(documentId);
+  for (const branch of branches) {
+    hocuspocus.closeConnections(branch.documentName);
+  }
+}
 
 export async function listDocuments(req: Request, res: Response): Promise<void> {
   if (!req.auth?.userId) throw new UnauthorizedError();
@@ -68,6 +89,136 @@ export async function createDocument(req: Request, res: Response): Promise<void>
   });
 }
 
+export async function createDocumentBranch(req: Request, res: Response): Promise<void> {
+  if (!req.auth?.userId) throw new UnauthorizedError();
+  const documentId = req.params.documentId;
+  const input = createBranchSchema.safeParse(req.body);
+  if (typeof documentId !== "string" || !input.success) {
+    throw new BadRequestError("Branch details are invalid", "INVALID_BRANCH");
+  }
+
+  const source = await prisma.collaborativeDocument.findUnique({
+    where: { documentName: documentId },
+    select: { state: true },
+  });
+  if (!source) {
+    throw new ConflictError(
+      "Open and sync the document before creating a branch",
+      "DOCUMENT_STATE_NOT_READY",
+    );
+  }
+
+  const branchId = randomUUID();
+  const branchDocumentName = `${documentId}:branch:${branchId}`;
+  const branch = await prisma.$transaction(async (transaction) => {
+    const createdBranch = await transaction.documentBranch.create({
+      data: {
+        id: branchId,
+        documentId,
+        name: input.data.name,
+        documentName: branchDocumentName,
+        snapshot: source.state,
+        baseContent: input.data.content ?? [],
+        createdBy: req.auth!.userId,
+      },
+    });
+    await transaction.collaborativeDocument.create({
+      data: {
+        documentName: branchDocumentName,
+        state: source.state,
+      },
+    });
+    await transaction.auditLog.create({
+      data: {
+        documentId,
+        userId: req.auth!.userId,
+        event: "document_branch_created",
+      },
+    });
+    return createdBranch;
+  });
+
+  res.status(201).json({
+    branch: {
+      id: branch.id,
+      documentId: branch.documentId,
+      name: branch.name,
+      documentName: branch.documentName,
+      createdBy: branch.createdBy,
+      createdAt: branch.createdAt,
+    },
+  });
+}
+
+export async function listDocumentBranches(req: Request, res: Response): Promise<void> {
+  const documentId = req.params.documentId;
+  if (typeof documentId !== "string") {
+    throw new BadRequestError("Document ID is invalid", "INVALID_DOCUMENT_ID");
+  }
+  const branches = await prisma.documentBranch.findMany({
+    where: { documentId },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      documentId: true,
+      name: true,
+      documentName: true,
+      baseContent: true,
+      createdBy: true,
+      createdAt: true,
+    },
+  });
+  res.status(200).json({
+    branches: branches.map((branch) => ({
+      ...branch,
+      baseContent: Array.isArray(branch.baseContent)
+        ? branch.baseContent.filter((entry): entry is string => typeof entry === "string")
+        : [],
+    })),
+  });
+}
+
+export async function recordBranchMerge(req: Request, res: Response): Promise<void> {
+  if (!req.auth?.userId) throw new UnauthorizedError();
+  const documentId = req.params.documentId;
+  const branchId = req.params.branchId;
+  const input = mergeBranchSchema.safeParse(req.body);
+  if (typeof documentId !== "string" || typeof branchId !== "string" || !input.success) {
+    throw new BadRequestError("Merge details are invalid", "INVALID_BRANCH_MERGE");
+  }
+
+  const branch = await prisma.documentBranch.findUnique({
+    where: { id: branchId },
+    select: { documentId: true },
+  });
+  if (!branch || branch.documentId !== documentId) {
+    throw new BadRequestError("Branch does not exist", "BRANCH_NOT_FOUND");
+  }
+
+  await prisma.$transaction([
+    prisma.auditLog.create({
+      data: {
+        documentId,
+        userId: req.auth.userId,
+        event: `document_branch_merged:${input.data.mergedSections.length}_sections`,
+      },
+    }),
+    ...(input.data.conflictSections?.length
+      ? [
+          prisma.auditLog.create({
+            data: {
+              documentId,
+              userId: req.auth.userId,
+              event: `document_branch_merge_conflicts:${input.data.conflictSections.length}`,
+            },
+          }),
+        ]
+      : []),
+  ]);
+
+  res.status(200).json({ mergedSections: input.data.mergedSections.length });
+}
+
 export async function getDocument(req: Request, res: Response): Promise<void> {
   const documentId = req.params.documentId;
   if (typeof documentId !== "string") {
@@ -101,6 +252,10 @@ export async function deleteDocument(req: Request, res: Response): Promise<void>
   if (typeof documentId !== "string") {
     throw new BadRequestError("Document ID is invalid", "INVALID_DOCUMENT_ID");
   }
+  const branches = await prisma.documentBranch.findMany({
+    where: { documentId },
+    select: { documentName: true },
+  });
   await prisma.$transaction([
     prisma.auditLog.create({
       data: {
@@ -109,10 +264,15 @@ export async function deleteDocument(req: Request, res: Response): Promise<void>
         event: "document_deleted",
       },
     }),
-    prisma.collaborativeDocument.deleteMany({ where: { documentName: documentId } }),
+    prisma.collaborativeDocument.deleteMany({
+      where: { documentName: { in: [documentId, ...branches.map(({ documentName }) => documentName)] } },
+    }),
     prisma.document.delete({ where: { id: documentId } }),
   ]);
   hocuspocus.closeConnections(documentId);
+  for (const branch of branches) {
+    hocuspocus.closeConnections(branch.documentName);
+  }
   res.status(204).end();
 }
 
@@ -176,7 +336,7 @@ export async function addDocumentMember(req: Request, res: Response): Promise<vo
       });
       return updatedMember;
     });
-    hocuspocus.closeConnections(documentId);
+    await closeDocumentAndBranchConnections(documentId);
     res.status(200).json({ member: { ...member.user, role: member.role } });
   } catch (error) {
     if (typeof error === "object" && error !== null && "code" in error && error.code === "P2003") {
@@ -218,6 +378,6 @@ export async function removeDocumentMember(req: Request, res: Response): Promise
       },
     }),
   ]);
-  hocuspocus.closeConnections(documentId);
+  await closeDocumentAndBranchConnections(documentId);
   res.status(204).end();
 }

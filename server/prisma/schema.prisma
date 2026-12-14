@@ -26,6 +26,7 @@ model User {
   verificationTokens EmailVerificationToken[]
   ownedDocuments     Document[]               @relation("DocumentOwner")
   memberships        DocumentMember[]
+  createdBranches    DocumentBranch[]          @relation("BranchCreator")
 
   @@map("users")
 }
@@ -44,9 +45,27 @@ model Document {
   createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   owner     User             @relation("DocumentOwner", fields: [ownerId], references: [id], onDelete: Restrict)
   members   DocumentMember[]
+  branches  DocumentBranch[]
 
   @@index([ownerId])
   @@map("documents")
+}
+
+model DocumentBranch {
+  id           String   @id @db.Uuid
+  documentId   String   @map("document_id") @db.Text
+  name         String   @db.Text
+  documentName String   @unique @map("document_name") @db.Text
+  snapshot     Bytes    @db.ByteA
+  baseContent  Json     @default("[]") @map("base_content")
+  createdBy    String   @map("created_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  document     Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  creator      User     @relation("BranchCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@unique([documentId, name])
+  @@index([documentId, createdAt])
+  @@map("document_branches")
 }
 
 model DocumentMember {

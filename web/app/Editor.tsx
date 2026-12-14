@@ -27,6 +27,7 @@ import {
 } from "./offlineEditMarker.mjs";
 import { createSafeTextSelection } from "./safeSelection";
 import { linkYDocuments } from "./mirrorYDocuments.mjs";
+import BranchStudio from "./BranchStudio";
 
 const DOCUMENT_NAME = "syncspace-demo";
 const MANUAL_DISCONNECT_KEY = "syncspace:manual-disconnect:syncspace-demo";
@@ -352,6 +353,7 @@ function CollaborativeDocument({
   onDownloadPrivateCopy: () => void;
 }) {
   const [showTwoEditorDemo, setShowTwoEditorDemo] = useState(false);
+  const [mainEditor, setMainEditor] = useState<TiptapEditor | null>(null);
   const [provider, setProvider] = useState<HocuspocusProvider | null>(null);
   const providerRef = useRef<HocuspocusProvider | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<WebSocketStatus>(() =>
@@ -489,6 +491,10 @@ function CollaborativeDocument({
         : "Offline · Reconnect available";
   const isReconnecting = connectionStatus === WebSocketStatus.Connecting;
 
+  const handleEditorReady = useCallback((editor: TiptapEditor) => {
+    setMainEditor(editor);
+  }, []);
+
   function disconnectFromSync() {
     if (!provider) return;
     manuallyDisconnectedRef.current = true;
@@ -574,6 +580,7 @@ function CollaborativeDocument({
                 provider={provider}
                 user={guest}
                 readOnly={isReadOnly || isRecovering}
+                onReady={handleEditorReady}
               />
             ) : (
               <p className="loading-message editor-paper">Connecting your document…</p>
@@ -667,6 +674,13 @@ function CollaborativeDocument({
             </div>
           </div>
         </section>
+        <BranchStudio
+          token={token}
+          documentName={DOCUMENT_NAME}
+          mainEditor={mainEditor}
+          guest={guest}
+          readOnly={isReadOnly || isRecovering}
+        />
         {recoveryNotice && (
           <section className="recovery-message" role="status">
             <p>{recoveryNotice}</p>
@@ -740,11 +754,13 @@ function CollaborativeEditor({
   provider,
   user,
   readOnly,
+  onReady,
 }: {
   document: Y.Doc;
   provider: HocuspocusProvider;
   user: PresenceUser;
   readOnly: boolean;
+  onReady?: (editor: TiptapEditor) => void;
 }) {
   const editor = useEditor({
     immediatelyRender: false,
@@ -767,6 +783,10 @@ function CollaborativeEditor({
   useEffect(() => {
     editor?.setEditable(!readOnly);
   }, [editor, readOnly]);
+
+  useEffect(() => {
+    if (editor) onReady?.(editor);
+  }, [editor, onReady]);
 
   return (
     <>

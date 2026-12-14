@@ -5,11 +5,25 @@ export async function findDocumentRole(
   documentId: string,
   userId: string,
 ): Promise<DocumentRole | null> {
-  const member = await prisma.documentMember.findUnique({
+  const directMember = await prisma.documentMember.findUnique({
     where: { documentId_userId: { documentId, userId } },
     select: { role: true },
   });
-  return member?.role ?? null;
+  if (directMember) return directMember.role;
+
+  const branch = await prisma.documentBranch.findUnique({
+    where: { documentName: documentId },
+    select: { documentId: true },
+  });
+  if (!branch) return null;
+
+  const parentMember = await prisma.documentMember.findUnique({
+    where: {
+      documentId_userId: { documentId: branch.documentId, userId },
+    },
+    select: { role: true },
+  });
+  return parentMember?.role ?? null;
 }
 
 /**
