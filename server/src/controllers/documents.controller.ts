@@ -3,8 +3,17 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 import * as Y from "yjs";
 import { prisma } from "../lib/prisma.js";
-import { BadRequestError, ConflictError, UnauthorizedError } from "../errors/AppError.js";
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  UnauthorizedError,
+} from "../errors/AppError.js";
 import { hocuspocus } from "../sync/hocuspocus.js";
+import {
+  captureDocumentVersion,
+  restoreDocumentSnapshot,
+} from "../services/documentVersions.service.js";
 
 const createDocumentSchema = z.strictObject({
   title: z.string().trim().min(1).max(120),
@@ -19,6 +28,16 @@ const createBranchSchema = z.strictObject({
 const mergeBranchSchema = z.strictObject({
   mergedSections: z.array(z.number().int().nonnegative()).max(500),
   conflictSections: z.array(z.number().int().nonnegative()).max(500).optional(),
+});
+
+const activityQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+const createCommentSchema = z.strictObject({
+  body: z.string().trim().min(1).max(1000),
+  anchorText: z.string().trim().max(500).optional(),
+  mentions: z.array(z.uuid()).max(20).optional(),
 });
 
 function isPrismaUniqueViolation(error: unknown): boolean {
@@ -114,6 +133,8 @@ export async function createDocument(req: Request, res: Response): Promise<void>
         documentId,
         userId: req.auth!.userId,
         event: "document_created",
+        description: "Created the document",
+        visible: true,
       },
     });
     return created;
@@ -189,6 +210,8 @@ export async function createDocumentBranch(req: Request, res: Response): Promise
           documentId,
           userId: req.auth!.userId,
           event: "document_branch_created",
+          description: `Created the branch “${input.data.name}”`,
+          visible: true,
         },
       });
       return createdBranch;
@@ -269,6 +292,10 @@ export async function recordBranchMerge(req: Request, res: Response): Promise<vo
         documentId,
         userId: req.auth.userId,
         event: `document_branch_merged:${input.data.mergedSections.length}_sections`,
+        description: `Merged ${input.data.mergedSections.length} section${
+          input.data.mergedSections.length === 1 ? "" : "s"
+        } from a branch into main`,
+        visible: true,
       },
     }),
     ...(input.data.conflictSections?.length
@@ -278,11 +305,17 @@ export async function recordBranchMerge(req: Request, res: Response): Promise<vo
               documentId,
               userId: req.auth.userId,
               event: `document_branch_merge_conflicts:${input.data.conflictSections.length}`,
+              description: `Included ${input.data.conflictSections.length} conflicting section${
+                input.data.conflictSections.length === 1 ? "" : "s"
+              } in a merge`,
+              visible: true,
             },
           }),
         ]
       : []),
   ]);
+
+  await captureDocumentVersion(documentId, req.auth.userId, "branch_merge");
 
   res.status(200).json({ mergedSections: input.data.mergedSections.length });
 }
@@ -330,6 +363,8 @@ export async function deleteDocument(req: Request, res: Response): Promise<void>
         documentId,
         userId: req.auth!.userId,
         event: "document_deleted",
+        description: "Deleted the document",
+        visible: true,
       },
     }),
     prisma.collaborativeDocument.deleteMany({
@@ -359,6 +394,285 @@ export async function listDocumentMembers(req: Request, res: Response): Promise<
   res.status(200).json({
     members: members.map(({ user, role }) => ({ ...user, role })),
   });
+}
+
+export async function listDocumentActivity(req: Request, res: Response): Promise<void> {
+  const documentId = req.params.documentId;
+  if (typeof documentId !== "string") {
+    throw new BadRequestError("Document ID is invalid", "INVALID_DOCUMENT_ID");
+  }
+  const query = activityQuerySchema.safeParse(req.query);
+  if (!query.success) {
+    throw new BadRequestError("Activity query is invalid", "INVALID_ACTIVITY_QUERY");
+  }
+
+  const events = await prisma.auditLog.findMany({
+    where: { documentId, visible: true },
+    orderBy: { createdAt: "desc" },
+    take: query.data.limit,
+    select: {
+      id: true,
+      event: true,
+      description: true,
+      userId: true,
+      createdAt: true,
+    },
+  });
+
+  const userIds = [
+    ...new Set(events.map((event) => event.userId).filter((id): id is string => Boolean(id))),
+  ];
+  const users = userIds.length
+    ? await prisma.user.findMany({
+        where: { id: { in: userIds } },
+        select: { id: true, displayName: true },
+      })
+    : [];
+  const namesById = new Map(users.map((user) => [user.id, user.displayName]));
+
+  res.status(200).json({
+    activity: events.map((event) => ({
+      id: event.id,
+      event: event.event,
+      description:
+        event.description ?? event.event.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase()),
+      actor: event.userId
+        ? { id: event.userId, displayName: namesById.get(event.userId) ?? "A member" }
+        : null,
+      createdAt: event.createdAt,
+    })),
+  });
+}
+
+export async function listDocumentVersions(req: Request, res: Response): Promise<void> {
+  const documentId = req.params.documentId;
+  if (typeof documentId !== "string") {
+    throw new BadRequestError("Document ID is invalid", "INVALID_DOCUMENT_ID");
+  }
+  const versions = await prisma.documentVersion.findMany({
+    where: { documentId },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+    select: {
+      id: true,
+      reason: true,
+      createdAt: true,
+      author: { select: { id: true, displayName: true } },
+    },
+  });
+  res.status(200).json({ versions });
+}
+
+export async function createDocumentVersion(req: Request, res: Response): Promise<void> {
+  const documentId = req.params.documentId;
+  if (typeof documentId !== "string" || !req.auth?.userId) {
+    throw new BadRequestError("Document ID is invalid", "INVALID_DOCUMENT_ID");
+  }
+  const version = await captureDocumentVersion(documentId, req.auth.userId, "manual");
+  if (!version) {
+    throw new ConflictError(
+      "Open and sync the document before saving a version",
+      "DOCUMENT_STATE_NOT_READY",
+    );
+  }
+  await prisma.auditLog.create({
+    data: {
+      documentId,
+      userId: req.auth.userId,
+      event: "document_version_saved",
+      description: "Saved a version of the document",
+      visible: true,
+    },
+  });
+  res.status(201).json({ version });
+}
+
+export async function restoreDocumentVersion(req: Request, res: Response): Promise<void> {
+  const documentId = req.params.documentId;
+  const versionId = req.params.versionId;
+  if (
+    typeof documentId !== "string" ||
+    typeof versionId !== "string" ||
+    !req.auth?.userId
+  ) {
+    throw new BadRequestError("Version identifier is invalid", "INVALID_VERSION");
+  }
+
+  const version = await prisma.documentVersion.findUnique({
+    where: { id: versionId },
+    select: { id: true, documentId: true, snapshot: true },
+  });
+  if (!version || version.documentId !== documentId) {
+    throw new BadRequestError("Version does not exist", "VERSION_NOT_FOUND");
+  }
+
+  // Keep the current content as a safety version before replacing anything.
+  await captureDocumentVersion(documentId, req.auth.userId, "before_restore");
+
+  const restoredState = await restoreDocumentSnapshot(documentId, version.snapshot);
+  if (!restoredState) {
+    throw new ConflictError("Could not restore this version", "VERSION_RESTORE_FAILED");
+  }
+
+  const restored = await prisma.documentVersion.create({
+    data: {
+      documentId,
+      authorId: req.auth.userId,
+      snapshot: Buffer.from(restoredState),
+      reason: "restored",
+    },
+    select: { id: true, reason: true, createdAt: true },
+  });
+  await prisma.auditLog.create({
+    data: {
+      documentId,
+      userId: req.auth.userId,
+      event: "document_version_restored",
+      description: "Restored a previous version of the document",
+      visible: true,
+    },
+  });
+
+  res.status(200).json({ version: restored, restoredFrom: version.id });
+}
+
+export async function listDocumentComments(req: Request, res: Response): Promise<void> {
+  const documentId = req.params.documentId;
+  if (typeof documentId !== "string") {
+    throw new BadRequestError("Document ID is invalid", "INVALID_DOCUMENT_ID");
+  }
+  const comments = await prisma.documentComment.findMany({
+    where: { documentId },
+    orderBy: [{ resolved: "asc" }, { createdAt: "desc" }],
+    take: 100,
+    select: {
+      id: true,
+      body: true,
+      anchorText: true,
+      mentions: true,
+      resolved: true,
+      createdAt: true,
+      author: { select: { id: true, displayName: true } },
+    },
+  });
+  res.status(200).json({
+    comments: comments.map((comment) => ({
+      ...comment,
+      mentions: Array.isArray(comment.mentions)
+        ? comment.mentions.filter((entry): entry is string => typeof entry === "string")
+        : [],
+    })),
+  });
+}
+
+export async function createDocumentComment(req: Request, res: Response): Promise<void> {
+  const documentId = req.params.documentId;
+  const input = createCommentSchema.safeParse(req.body);
+  if (typeof documentId !== "string" || !req.auth?.userId || !input.success) {
+    throw new BadRequestError("Comment details are invalid", "INVALID_COMMENT");
+  }
+
+  const mentionIds = [...new Set(input.data.mentions ?? [])].filter(
+    (id) => id !== req.auth!.userId,
+  );
+  if (mentionIds.length > 0) {
+    const members = await prisma.documentMember.findMany({
+      where: { documentId, userId: { in: mentionIds } },
+      select: { userId: true },
+    });
+    if (members.length !== mentionIds.length) {
+      throw new BadRequestError(
+        "A mentioned user is not a member of this document",
+        "INVALID_MENTION",
+      );
+    }
+  }
+
+  const comment = await prisma.$transaction(async (transaction) => {
+    const created = await transaction.documentComment.create({
+      data: {
+        documentId,
+        authorId: req.auth!.userId,
+        body: input.data.body,
+        anchorText: input.data.anchorText || null,
+        mentions: mentionIds,
+      },
+      select: {
+        id: true,
+        body: true,
+        anchorText: true,
+        mentions: true,
+        resolved: true,
+        createdAt: true,
+        author: { select: { id: true, displayName: true } },
+      },
+    });
+    await transaction.auditLog.create({
+      data: {
+        documentId,
+        userId: req.auth!.userId,
+        event: "document_comment_created",
+        description: "Added a comment",
+        visible: true,
+      },
+    });
+    return created;
+  });
+
+  res.status(201).json({ comment });
+}
+
+async function findCommentForModeration(
+  documentId: string,
+  commentId: string,
+  userId: string,
+) {
+  const comment = await prisma.documentComment.findUnique({
+    where: { id: commentId },
+    select: { id: true, documentId: true, authorId: true, resolved: true },
+  });
+  if (!comment || comment.documentId !== documentId) {
+    throw new BadRequestError("Comment does not exist", "COMMENT_NOT_FOUND");
+  }
+  if (comment.authorId === userId) return comment;
+
+  const role = await prisma.documentMember.findUnique({
+    where: { documentId_userId: { documentId, userId } },
+    select: { role: true },
+  });
+  if (role?.role !== "OWNER" && role?.role !== "EDITOR") {
+    throw new ForbiddenError("Only the author, owner, or an editor can do this", "INSUFFICIENT_PERMISSION");
+  }
+  return comment;
+}
+
+export async function toggleDocumentCommentResolution(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const documentId = req.params.documentId;
+  const commentId = req.params.commentId;
+  if (typeof documentId !== "string" || typeof commentId !== "string" || !req.auth?.userId) {
+    throw new BadRequestError("Comment identifier is invalid", "INVALID_COMMENT");
+  }
+  const comment = await findCommentForModeration(documentId, commentId, req.auth.userId);
+  const updated = await prisma.documentComment.update({
+    where: { id: comment.id },
+    data: { resolved: !comment.resolved },
+    select: { id: true, resolved: true },
+  });
+  res.status(200).json({ comment: updated });
+}
+
+export async function deleteDocumentComment(req: Request, res: Response): Promise<void> {
+  const documentId = req.params.documentId;
+  const commentId = req.params.commentId;
+  if (typeof documentId !== "string" || typeof commentId !== "string" || !req.auth?.userId) {
+    throw new BadRequestError("Comment identifier is invalid", "INVALID_COMMENT");
+  }
+  const comment = await findCommentForModeration(documentId, commentId, req.auth.userId);
+  await prisma.documentComment.delete({ where: { id: comment.id } });
+  res.status(204).end();
 }
 
 export async function addDocumentMember(req: Request, res: Response): Promise<void> {
@@ -400,6 +714,8 @@ export async function addDocumentMember(req: Request, res: Response): Promise<vo
           documentId,
           userId: req.auth!.userId,
           event: "document_member_role_changed",
+          description: `Changed ${updatedMember.user.displayName}’s role to ${input.data.role.toLowerCase()}`,
+          visible: true,
         },
       });
       return updatedMember;
@@ -434,6 +750,10 @@ export async function removeDocumentMember(req: Request, res: Response): Promise
   if (memberUserId === document.ownerId) {
     throw new BadRequestError("The document owner cannot be removed", "OWNER_ROLE_REQUIRED");
   }
+  const removedUser = await prisma.user.findUnique({
+    where: { id: memberUserId },
+    select: { displayName: true },
+  });
   await prisma.$transaction([
     prisma.documentMember.delete({
       where: { documentId_userId: { documentId, userId: memberUserId } },
@@ -443,6 +763,8 @@ export async function removeDocumentMember(req: Request, res: Response): Promise
         documentId,
         userId: req.auth!.userId,
         event: "document_member_removed",
+        description: `Removed ${removedUser?.displayName ?? "a member"} from the document`,
+        visible: true,
       },
     }),
   ]);

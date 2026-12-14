@@ -17,6 +17,9 @@ SyncSpace is a collaborative document editor built with Next.js, Tiptap, Yjs, an
 - Use the Sync Lab to disconnect and reconnect, add artificial delay, and inspect browser connectivity and local persistence.
 - Test offline editing and reconnection, including permission-recovery behavior.
 - Create a named branch, edit it as its own live Yjs document, compare it with main paragraph by paragraph, and merge only the sections you select. Conflicts are flagged when both documents changed the same paragraph.
+- Follow a server-written activity feed of branch creation, merges, role changes, and member removals.
+- Save document versions manually or automatically after a branch merge, and restore any version later. Restoring first stores a safety copy of the current content, so nothing is erased.
+- Comment on the document, optionally anchored to a paragraph and mentioning members. Commenters can post; viewers can read. Authors (or owners/editors) can resolve or delete a comment.
 
 Use sample text only in this public demo project.
 
@@ -78,6 +81,26 @@ Run from `server/`:
 pnpm typecheck
 ```
 
+### Load probe (honest numbers)
+
+`web/scripts/load-probe.mts` opens batches of simultaneous clients against the shared demo document, measures time to the synced state, and verifies identical Yjs state vectors. It is read-only. Run it (with the server running) via:
+
+```sh
+cd server
+pnpm exec tsx ../web/scripts/load-probe.mts
+```
+
+Measured 14 Dec 2026 on a local Windows machine, server on localhost, Postgres via a remote Supabase pooler (two runs at 50 clients):
+
+| Clients | Sync time min/avg/max (first run) | Second run @50 | States match |
+| --- | --- | --- | --- |
+| 5 | 351/869/1007 ms | — | yes |
+| 10 | 347/689/1045 ms | — | yes |
+| 25 | 679/911/1113 ms | — | yes |
+| 50 | 983/1350/1696 ms | 965/1272/1649 ms | yes |
+
+This is a local-machine probe, not a production benchmark: hosted free-tier latency will be higher, and scaling beyond one server still needs shared pub/sub.
+
 ## Limits and tradeoffs
 
 - This is a demo, not a production-ready document platform.
@@ -85,6 +108,10 @@ pnpm typecheck
 - Hosting on free tiers may sleep or pause after inactivity. Wake services and test the public link before showing it.
 - Demo identities and shared sample content are public; do not use them for private documents.
 - Branch merge appends the selected branch paragraphs to main and never deletes or overwrites main content. Conflict detection is paragraph-level, based on the text captured when the branch was created; it is not a semantic diff.
+- The activity feed reads user-visible audit events written by the server. Editing is not logged per keystroke, and events created before the visibility flag was added are not shown.
+- Version snapshots are full Yjs state copies kept in Postgres. A restore replaces the live fragment with a new set of CRDT items, so connected clients converge; the version list is capped at the 50 most recent entries shown.
+- Comment anchors store the paragraph text at posting time. They do not follow later edits to that paragraph, and mentions are in-app only (no email or push notifications).
+- Sentence-level history, time-travel replay, and AI suggestions are not built. The branch conflict banner already provides paragraph-level conflict review.
 
 ## Next
 

@@ -28,6 +28,9 @@ import {
 import { createSafeTextSelection } from "./safeSelection";
 import { linkYDocuments } from "./mirrorYDocuments.mjs";
 import BranchStudio from "./BranchStudio";
+import ActivityLog from "./ActivityLog";
+import VersionHistory from "./VersionHistory";
+import Comments from "./Comments";
 
 const DOCUMENT_NAME = "syncspace-demo";
 const MANUAL_DISCONNECT_KEY = "syncspace:manual-disconnect:syncspace-demo";
@@ -685,6 +688,23 @@ function CollaborativeDocument({
             </div>
           </div>
         </section>
+        <ActivityLog
+          token={token}
+          documentName={DOCUMENT_NAME}
+          onSessionExpired={onSessionExpired}
+        />
+        <VersionHistory
+          token={token}
+          documentName={DOCUMENT_NAME}
+          readOnly={isReadOnly || isRecovering}
+          onSessionExpired={onSessionExpired}
+        />
+        <Comments
+          token={token}
+          documentName={DOCUMENT_NAME}
+          mainEditor={mainEditor}
+          onSessionExpired={onSessionExpired}
+        />
         <BranchStudio
           token={token}
           documentName={DOCUMENT_NAME}

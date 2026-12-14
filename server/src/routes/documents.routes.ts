@@ -3,13 +3,21 @@ import {
   addDocumentMember,
   createDocumentBranch,
   createDocument,
+  createDocumentComment,
+  createDocumentVersion,
   deleteDocument,
+  deleteDocumentComment,
   getDocument,
+  listDocumentActivity,
   listDocumentBranches,
+  listDocumentComments,
   listDocumentMembers,
+  listDocumentVersions,
   listDocuments,
   recordBranchMerge,
   removeDocumentMember,
+  restoreDocumentVersion,
+  toggleDocumentCommentResolution,
 } from "../controllers/documents.controller.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
 import { requireAuth } from "../middleware/requireAuth.js";
@@ -39,6 +47,46 @@ documentsRouter.get(
   "/documents/:documentId",
   requireRole("OWNER", "EDITOR", "COMMENTER", "VIEWER"),
   asyncHandler(getDocument),
+);
+documentsRouter.get(
+  "/documents/:documentId/activity",
+  requireRole("OWNER", "EDITOR", "COMMENTER", "VIEWER"),
+  asyncHandler(listDocumentActivity),
+);
+documentsRouter.get(
+  "/documents/:documentId/versions",
+  requireRole("OWNER", "EDITOR", "COMMENTER", "VIEWER"),
+  asyncHandler(listDocumentVersions),
+);
+documentsRouter.post(
+  "/documents/:documentId/versions",
+  requireRole("OWNER", "EDITOR"),
+  asyncHandler(createDocumentVersion),
+);
+documentsRouter.post(
+  "/documents/:documentId/versions/:versionId/restore",
+  requireRole("OWNER", "EDITOR"),
+  asyncHandler(restoreDocumentVersion),
+);
+documentsRouter.get(
+  "/documents/:documentId/comments",
+  requireRole("OWNER", "EDITOR", "COMMENTER", "VIEWER"),
+  asyncHandler(listDocumentComments),
+);
+documentsRouter.post(
+  "/documents/:documentId/comments",
+  requireRole("OWNER", "EDITOR", "COMMENTER"),
+  asyncHandler(createDocumentComment),
+);
+documentsRouter.post(
+  "/documents/:documentId/comments/:commentId/resolve",
+  requireRole("OWNER", "EDITOR", "COMMENTER"),
+  asyncHandler(toggleDocumentCommentResolution),
+);
+documentsRouter.delete(
+  "/documents/:documentId/comments/:commentId",
+  requireRole("OWNER", "EDITOR", "COMMENTER"),
+  asyncHandler(deleteDocumentComment),
 );
 documentsRouter.delete(
   "/documents/:documentId",

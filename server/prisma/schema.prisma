@@ -27,6 +27,8 @@ model User {
   ownedDocuments     Document[]               @relation("DocumentOwner")
   memberships        DocumentMember[]
   createdBranches    DocumentBranch[]          @relation("BranchCreator")
+  createdVersions    DocumentVersion[]         @relation("VersionAuthor")
+  authoredComments   DocumentComment[]         @relation("CommentAuthor")
 
   @@map("users")
 }
@@ -46,6 +48,8 @@ model Document {
   owner     User             @relation("DocumentOwner", fields: [ownerId], references: [id], onDelete: Restrict)
   members   DocumentMember[]
   branches  DocumentBranch[]
+  versions  DocumentVersion[]
+  comments  DocumentComment[]
 
   @@index([ownerId])
   @@map("documents")
@@ -81,12 +85,44 @@ model DocumentMember {
   @@map("document_members")
 }
 
-model AuditLog {
+model DocumentVersion {
   id         String   @id @default(uuid()) @db.Uuid
-  documentId String?  @map("document_id") @db.Text
-  userId     String?  @map("user_id") @db.Uuid
-  event      String   @db.Text
+  documentId String   @map("document_id") @db.Text
+  authorId   String   @map("author_id") @db.Uuid
+  snapshot   Bytes    @db.ByteA
+  reason     String   @db.Text
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  author     User     @relation("VersionAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([documentId, createdAt])
+  @@map("document_versions")
+}
+
+model DocumentComment {
+  id         String   @id @default(uuid()) @db.Uuid
+  documentId String   @map("document_id") @db.Text
+  authorId   String   @map("author_id") @db.Uuid
+  body       String   @db.Text
+  anchorText String?  @map("anchor_text") @db.Text
+  mentions   Json     @default("[]")
+  resolved   Boolean  @default(false)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  author     User     @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([documentId, resolved, createdAt])
+  @@map("document_comments")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  documentId  String?  @map("document_id") @db.Text
+  userId      String?  @map("user_id") @db.Uuid
+  event       String   @db.Text
+  description String?  @db.Text
+  visible     Boolean  @default(false)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([documentId, createdAt])
   @@map("audit_log")

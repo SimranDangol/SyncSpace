@@ -28,6 +28,10 @@ const COLLABORATION_URL =
 
 type PresenceUser = { name: string; color: string };
 
+function announceActivity(): void {
+  window.dispatchEvent(new Event("syncspace:activity-changed"));
+}
+
 function encodeDocumentState(document: Y.Doc): string {
   const state = Y.encodeStateAsUpdate(document);
   let binary = "";
@@ -177,6 +181,7 @@ export default function BranchStudio({
       setNotice(`Branch “${body.branch.name}” created from the current snapshot.`);
       await loadBranches();
       setActiveBranch({ ...body.branch, baseContent: body.branch.baseContent ?? [] });
+      announceActivity();
     } catch (createError) {
       setError(
         createError instanceof Error ? createError.message : "Could not create the branch.",
@@ -252,9 +257,12 @@ export default function BranchStudio({
           readOnly={readOnly}
           onSessionExpired={onSessionExpired}
           onClose={() => setActiveBranch(null)}
-          onMerged={(count) =>
-            setNotice(`Merged ${count} paragraph${count === 1 ? "" : "s"} into main. The branch is unchanged.`)
-          }
+          onMerged={(count) => {
+            setNotice(
+              `Merged ${count} paragraph${count === 1 ? "" : "s"} into main. The branch is unchanged.`,
+            );
+            announceActivity();
+          }}
         />
       )}
     </section>
