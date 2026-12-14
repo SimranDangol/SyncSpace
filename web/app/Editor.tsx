@@ -415,6 +415,10 @@ function CollaborativeDocument({
     typeof navigator === "undefined" ? true : navigator.onLine,
   );
   const [artificialDelayMs, setArtificialDelayMs] = useState(0);
+  const [activePanel, setActivePanel] = useState<"none" | "branches" | "comments" | "history">(
+    "none",
+  );
+  const [syncLabOpen, setSyncLabOpen] = useState(false);
   const [docRole, setDocRole] = useState<string | null>(null);
   const [ownerName, setOwnerName] = useState("the owner");
   const [newParagraph, setNewParagraph] = useState("");
@@ -478,8 +482,15 @@ function CollaborativeDocument({
     setNewParagraph("");
   }
 
-  function scrollToSyncLab() {
-    window.document.getElementById("sync-lab")?.scrollIntoView({ behavior: "smooth" });
+  function openSyncLab() {
+    setSyncLabOpen(true);
+    window.setTimeout(() => {
+      window.document.getElementById("sync-lab")?.scrollIntoView({ behavior: "smooth" });
+    }, 60);
+  }
+
+  function togglePanel(panel: "branches" | "comments" | "history") {
+    setActivePanel((current) => (current === panel ? "none" : panel));
   }
 
   useEffect(() => {
@@ -669,23 +680,13 @@ function CollaborativeDocument({
               Switch user
             </button>
           )}
-          <button type="button" className="topbar-switch" onClick={scrollToSyncLab}>
+          <button type="button" className="topbar-switch" onClick={openSyncLab}>
             Sync Lab
           </button>
         </div>
       </header>
 
       <div className={`editor-layout${showTwoEditorDemo ? " is-two-editor-demo" : ""}`}>
-        <BranchStudio
-          token={token}
-          documentName={documentName}
-          mainDocument={document}
-          mainEditor={mainEditor}
-          guest={guest}
-          readOnly={isReadOnly || isRecovering}
-          onSessionExpired={onSessionExpired}
-        />
-
         <section className="editor-center" aria-labelledby="document-title">
           {showTwoEditorDemo ? (
             <div className="editor-pair">
@@ -769,21 +770,71 @@ function CollaborativeDocument({
           )}
         </section>
 
-        <div className="simple-panels">
-          <Comments
-            token={token}
-            documentName={documentName}
-            mainEditor={mainEditor}
-            onSessionExpired={onSessionExpired}
-          />
-          <VersionHistory
-            token={token}
-            documentName={documentName}
-            readOnly={isReadOnly || isRecovering}
-            onSessionExpired={onSessionExpired}
-          />
+        <div className="panel-area">
+          <div className="panel-buttons" role="group" aria-label="Document panels">
+            <button
+              type="button"
+              aria-pressed={activePanel === "branches"}
+              className={activePanel === "branches" ? "is-active" : undefined}
+              onClick={() => togglePanel("branches")}
+            >
+              Branches
+            </button>
+            <button
+              type="button"
+              aria-pressed={activePanel === "comments"}
+              className={activePanel === "comments" ? "is-active" : undefined}
+              onClick={() => togglePanel("comments")}
+            >
+              Comments
+            </button>
+            <button
+              type="button"
+              aria-pressed={activePanel === "history"}
+              className={activePanel === "history" ? "is-active" : undefined}
+              onClick={() => togglePanel("history")}
+            >
+              History
+            </button>
+          </div>
+
+          {activePanel === "branches" && (
+            <BranchStudio
+              token={token}
+              documentName={documentName}
+              mainDocument={document}
+              mainEditor={mainEditor}
+              guest={guest}
+              readOnly={isReadOnly || isRecovering}
+              onSessionExpired={onSessionExpired}
+            />
+          )}
+          {activePanel === "comments" && (
+            <Comments
+              token={token}
+              documentName={documentName}
+              mainEditor={mainEditor}
+              onSessionExpired={onSessionExpired}
+            />
+          )}
+          {activePanel === "history" && (
+            <>
+              <VersionHistory
+                token={token}
+                documentName={documentName}
+                readOnly={isReadOnly || isRecovering}
+                onSessionExpired={onSessionExpired}
+              />
+              <ActivityLog
+                token={token}
+                documentName={documentName}
+                onSessionExpired={onSessionExpired}
+              />
+            </>
+          )}
         </div>
       </div>
+        {syncLabOpen && (
         <section id="sync-lab" className="sync-lab-simple" aria-labelledby="sync-lab-title">
           <div className="sync-lab-simple-head">
             <div>
@@ -874,6 +925,7 @@ function CollaborativeDocument({
             onSessionExpired={onSessionExpired}
           />
         </section>
+        )}
         {recoveryNotice && (
           <section className="recovery-message" role="status">
             <p>{recoveryNotice}</p>

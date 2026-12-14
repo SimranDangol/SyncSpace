@@ -2628,15 +2628,46 @@ body {
   text-align: left;
 }
 
-.simple-panels {
+.panel-area {
   grid-area: rail;
   display: grid;
   gap: 18px;
   min-width: 0;
 }
 
-.simple-panels .comments-panel,
-.simple-panels .version-history {
+.panel-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.panel-buttons button {
+  padding: 11px 22px;
+  border: 1px solid #d6d9ee;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.panel-buttons button:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.panel-buttons button.is-active {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
+
+.panel-area .comments-panel,
+.panel-area .version-history,
+.panel-area .activity-log,
+.panel-area .branch-studio {
   margin-top: 0;
   padding: 20px;
   border: 1px solid #e3e5f2;
