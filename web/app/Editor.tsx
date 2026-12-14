@@ -6,15 +6,29 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import {
   HocuspocusProvider,
+  HocuspocusProviderWebsocket,
   WebSocketStatus,
   type StatesArray,
 } from "@hocuspocus/provider";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { IndexeddbPersistence } from "y-indexeddb";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { clearDocument, IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
+import {
+  clearSharedLocalDocument,
+  markPrivateRecoveryComplete,
+  readPrivateRecoveryCopy,
+  savePrivateRecoveryCopy,
+  type RecoveryOutcome,
+} from "./privateRecovery";
+import {
+  hasPendingOfflineEdits,
+  setPendingOfflineEdits,
+} from "./offlineEditMarker.mjs";
+import { createSafeTextSelection } from "./safeSelection";
 
 const DOCUMENT_NAME = "syncspace-demo";
+const MANUAL_DISCONNECT_KEY = "syncspace:manual-disconnect:syncspace-demo";
 const COLLABORATION_URL =
   process.env.NEXT_PUBLIC_WS_URL?.trim() || "ws://localhost:1234/collaboration";
 const GUEST_STORAGE_KEY = "syncspace:demo-guest";
@@ -60,6 +74,14 @@ function getGuestUser(): PresenceUser {
   return user;
 }
 
+function hasSavedManualDisconnect(): boolean {
+  try {
+    return sessionStorage.getItem(MANUAL_DISCONNECT_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
 function getAwarenessUsers(states: StatesArray): AwarenessUser[] {
   const usersByClient = new Map<number, AwarenessUser>();
 
@@ -81,39 +103,204 @@ function getAwarenessUsers(states: StatesArray): AwarenessUser[] {
   return [...usersByClient.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export default function Editor({ token }: { token: string }) {
+export default function Editor({ token, userId }: { token: string; userId: string }) {
   const [document, setDocument] = useState<Y.Doc | null>(null);
   const [guest, setGuest] = useState<PresenceUser | null>(null);
   const [localPersistenceAvailable, setLocalPersistenceAvailable] = useState<boolean | null>(null);
+  const [recoveryNotice, setRecoveryNotice] = useState("");
+  const [recoveryCopyText, setRecoveryCopyText] = useState("");
+  const [recoveryError, setRecoveryError] = useState("");
+  const [accessDenied, setAccessDenied] = useState(false);
+  const [hasRestoredOfflineEdits, setHasRestoredOfflineEdits] = useState(false);
+  const persistenceRef = useRef<IndexeddbPersistence | null>(null);
+  const documentRef = useRef<Y.Doc | null>(null);
+  const recoveryInProgressRef = useRef(false);
 
   useEffect(() => {
-    const ydoc = new Y.Doc();
-    const persistence = new IndexeddbPersistence(DOCUMENT_NAME, ydoc);
     let isActive = true;
 
-    void persistence.whenSynced.then(
-      () => {
+    async function initializeEditor() {
+      const previousRecovery = await readPrivateRecoveryCopy(userId);
+      if (previousRecovery?.status === "pending") {
+        // A previous page load may have stopped after saving the private copy.
+        // Finish the clear only after confirming that copy is durable.
+        await clearSharedLocalDocument();
+        await markPrivateRecoveryComplete(userId);
+      }
+      if (!isActive) return;
+
+      if (previousRecovery) {
+        setRecoveryCopyText(previousRecovery.text);
+        setRecoveryNotice(
+          previousRecovery.outcome === "demoted"
+            ? "Your unsynced edits were saved as a private copy before the shared document was refreshed."
+            : "Your unsynced edits were saved as a private copy because access was refused.",
+        );
+      }
+
+      const ydoc = new Y.Doc();
+      const persistence = new IndexeddbPersistence(DOCUMENT_NAME, ydoc);
+      documentRef.current = ydoc;
+      persistenceRef.current = persistence;
+      try {
+        await persistence.whenSynced;
+        const hasOfflineEdits = await hasPendingOfflineEdits(persistence);
         if (isActive) {
+          setHasRestoredOfflineEdits(hasOfflineEdits);
           setLocalPersistenceAvailable(true);
           setGuest(getGuestUser());
           setDocument(ydoc);
         }
-      },
-      (error: unknown) => {
+      } catch (error) {
         console.error("Could not restore this document from local storage:", error);
         if (isActive) {
           setLocalPersistenceAvailable(false);
           setGuest(getGuestUser());
           setDocument(ydoc);
         }
-      },
-    );
+      }
+    }
+
+    void initializeEditor().catch((error: unknown) => {
+      console.error("Could not safely initialize local document recovery:", error);
+      if (isActive) {
+        setRecoveryError(
+          "SyncSpace could not check the private recovery copy. Local document data was left untouched.",
+        );
+      }
+    });
 
     return () => {
       isActive = false;
-      void persistence.destroy().finally(() => ydoc.destroy());
+      const persistence = persistenceRef.current;
+      const ydoc = documentRef.current;
+      persistenceRef.current = null;
+      documentRef.current = null;
+      void persistence?.destroy().finally(() => ydoc?.destroy());
     };
+  }, [userId]);
+
+  const updateOfflineEditMarker = useCallback(async (pending: boolean): Promise<void> => {
+    const persistence = persistenceRef.current;
+    if (!persistence) return;
+
+    try {
+      await setPendingOfflineEdits(persistence, pending);
+      setHasRestoredOfflineEdits(pending);
+    } catch (error) {
+      console.error("Could not persist offline edit status:", error);
+    }
   }, []);
+
+  const recoverPermission = useCallback(async (
+    sourceDocument: Y.Doc,
+    outcome: RecoveryOutcome,
+  ): Promise<void> => {
+    if (recoveryInProgressRef.current) return;
+    recoveryInProgressRef.current = true;
+    setRecoveryError("");
+    setRecoveryNotice("Saving your unsynced edits to a private browser copy…");
+    let privateCopyConfirmed = false;
+    let sharedDocumentCleared = false;
+
+    try {
+      const privateText = await savePrivateRecoveryCopy(sourceDocument, userId, outcome);
+      privateCopyConfirmed = true;
+      setRecoveryCopyText(privateText);
+      setDocument(null);
+
+      const sharedPersistence = persistenceRef.current;
+      if (sharedPersistence) {
+        await sharedPersistence.clearData();
+      } else {
+        await clearDocument(DOCUMENT_NAME);
+      }
+      sharedDocumentCleared = true;
+      setHasRestoredOfflineEdits(false);
+      persistenceRef.current = null;
+      documentRef.current = null;
+      sourceDocument.destroy();
+      await markPrivateRecoveryComplete(userId);
+
+      setRecoveryNotice(
+        outcome === "demoted"
+          ? "Your unsynced edits were saved as a private copy. The shared document is reloading with your current permissions."
+          : "Your unsynced edits were saved as a private copy. Your access to the shared document was refused.",
+      );
+
+      if (outcome === "access-denied") {
+        setAccessDenied(true);
+        return;
+      }
+
+      const freshDocument = new Y.Doc();
+      const freshPersistence = new IndexeddbPersistence(DOCUMENT_NAME, freshDocument);
+      documentRef.current = freshDocument;
+      persistenceRef.current = freshPersistence;
+      await freshPersistence.whenSynced;
+      setLocalPersistenceAvailable(true);
+      setDocument(freshDocument);
+    } catch (error) {
+      console.error("Could not finish offline permission recovery:", error);
+      setRecoveryError(
+        !privateCopyConfirmed
+          ? "The private copy could not be confirmed, so the local shared document was not cleared. Keep this tab open and try again."
+          : sharedDocumentCleared
+            ? "Your private copy is saved and the shared local cache was cleared, but SyncSpace could not finish reloading. Refresh this page to try again."
+            : "Your private copy is saved, but SyncSpace could not clear the shared local cache. Your original local edits are still available in this tab.",
+      );
+    } finally {
+      recoveryInProgressRef.current = false;
+    }
+  }, [userId]);
+
+  const downloadPrivateCopy = useCallback(() => {
+    if (!recoveryCopyText) return;
+    const blob = new Blob([recoveryCopyText], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = window.document.createElement("a");
+    link.href = url;
+    link.download = "syncspace-private-recovery-copy.txt";
+    link.click();
+    URL.revokeObjectURL(url);
+  }, [recoveryCopyText]);
+
+  const handleAccessDenied = useCallback(() => setAccessDenied(true), []);
+
+  if (recoveryError) {
+    return (
+      <main className="workspace">
+        <div className="document-shell">
+          <p className="recovery-message is-error" role="alert">{recoveryError}</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (accessDenied) {
+    return (
+      <main className="workspace">
+        <div className="document-shell">
+          <section className="recovery-message" role="status">
+            <p>{recoveryNotice || "Access to this shared document was refused."}</p>
+            {recoveryCopyText ? (
+              <>
+                <p>
+                  The private copy is stored only in this browser. Download a text copy
+                  before clearing this browser’s site data.
+                </p>
+                <button type="button" onClick={downloadPrivateCopy}>
+                  Download private copy
+                </button>
+              </>
+            ) : (
+              <p>Sign in with an account that has document access, or ask the owner to invite you.</p>
+            )}
+          </section>
+        </div>
+      </main>
+    );
+  }
 
   return document && guest ? (
     <CollaborativeDocument
@@ -121,6 +308,13 @@ export default function Editor({ token }: { token: string }) {
       guest={guest}
       localPersistenceAvailable={localPersistenceAvailable}
       token={token}
+      hasRestoredOfflineEdits={hasRestoredOfflineEdits}
+      onOfflineEditsChanged={updateOfflineEditMarker}
+      onPermissionRecovery={recoverPermission}
+      onAccessDenied={handleAccessDenied}
+      recoveryNotice={recoveryNotice}
+      recoveryCopyText={recoveryCopyText}
+      onDownloadPrivateCopy={downloadPrivateCopy}
     />
   ) : (
     <main className="workspace">
@@ -136,37 +330,99 @@ function CollaborativeDocument({
   guest,
   localPersistenceAvailable,
   token,
+  hasRestoredOfflineEdits,
+  onOfflineEditsChanged,
+  onPermissionRecovery,
+  onAccessDenied,
+  recoveryNotice,
+  recoveryCopyText,
+  onDownloadPrivateCopy,
 }: {
   document: Y.Doc;
   guest: PresenceUser;
   localPersistenceAvailable: boolean | null;
   token: string;
+  hasRestoredOfflineEdits: boolean;
+  onOfflineEditsChanged: (pending: boolean) => Promise<void>;
+  onPermissionRecovery: (document: Y.Doc, outcome: RecoveryOutcome) => Promise<void>;
+  onAccessDenied: () => void;
+  recoveryNotice: string;
+  recoveryCopyText: string;
+  onDownloadPrivateCopy: () => void;
 }) {
   const [provider, setProvider] = useState<HocuspocusProvider | null>(null);
   const providerRef = useRef<HocuspocusProvider | null>(null);
-  const [connectionStatus, setConnectionStatus] = useState<WebSocketStatus>(
-    WebSocketStatus.Connecting,
+  const [connectionStatus, setConnectionStatus] = useState<WebSocketStatus>(() =>
+    hasSavedManualDisconnect() ? WebSocketStatus.Disconnected : WebSocketStatus.Connecting,
   );
   const [isSynced, setIsSynced] = useState(false);
   const [activeUsers, setActiveUsers] = useState<AwarenessUser[]>([]);
   const [isReadOnly, setIsReadOnly] = useState(true);
-  const [isManuallyDisconnected, setIsManuallyDisconnected] = useState(false);
+  const [isRecovering, setIsRecovering] = useState(false);
+  const [isManuallyDisconnected, setIsManuallyDisconnected] = useState(
+    hasSavedManualDisconnect,
+  );
   const [artificialDelayMs, setArtificialDelayMs] = useState(0);
+  const connectionStatusRef = useRef(connectionStatus);
+  const isSyncedRef = useRef(false);
+  const hasOfflineEditsRef = useRef(hasRestoredOfflineEdits);
+  const isReadOnlyRef = useRef(true);
+  const manuallyDisconnectedRef = useRef(false);
 
   useEffect(() => {
-    const provider = new HocuspocusProvider({
+    let activeProvider: HocuspocusProvider | null = null;
+    const startDisconnected = hasSavedManualDisconnect();
+    manuallyDisconnectedRef.current = startDisconnected;
+    const websocketProvider = new HocuspocusProviderWebsocket({
       url: COLLABORATION_URL,
+      autoConnect: !startDisconnected,
+    });
+    const provider = new HocuspocusProvider({
+      websocketProvider,
       name: DOCUMENT_NAME,
       token,
       document,
-      onAuthenticated: ({ scope }) => setIsReadOnly(scope === "readonly"),
+      onAuthenticated: ({ scope }) => {
+        const readOnly = scope === "readonly";
+        isReadOnlyRef.current = readOnly;
+        setIsReadOnly(readOnly);
+        if (readOnly && hasOfflineEditsRef.current && activeProvider) {
+          setIsRecovering(true);
+          activeProvider.configuration.websocketProvider.disconnect();
+          void onPermissionRecovery(document, "demoted");
+        }
+      },
+      onAuthenticationFailed: () => {
+        isReadOnlyRef.current = true;
+        setIsReadOnly(true);
+        if (activeProvider) {
+          activeProvider.configuration.websocketProvider.disconnect();
+          if (hasOfflineEditsRef.current) {
+            setIsRecovering(true);
+            void onPermissionRecovery(document, "access-denied");
+          } else {
+            onAccessDenied();
+          }
+        }
+      },
       onAwarenessUpdate: ({ states }) => setActiveUsers(getAwarenessUsers(states)),
       onStatus: ({ status }) => {
+        connectionStatusRef.current = status;
+        if (status !== WebSocketStatus.Connected) isSyncedRef.current = false;
         setConnectionStatus(status);
         if (status !== WebSocketStatus.Connected) setIsSynced(false);
       },
-      onSynced: ({ state }) => setIsSynced(state),
+      onSynced: ({ state }) => {
+        isSyncedRef.current = state;
+        setIsSynced(state);
+        if (state && !isReadOnlyRef.current) {
+          hasOfflineEditsRef.current = false;
+          void onOfflineEditsChanged(false);
+        }
+      },
     });
+    provider.attach();
+    activeProvider = provider;
     providerRef.current = provider;
     let isActive = true;
     queueMicrotask(() => {
@@ -177,8 +433,25 @@ function CollaborativeDocument({
       isActive = false;
       providerRef.current = null;
       provider.destroy();
+      websocketProvider.destroy();
     };
-  }, [document, token]);
+  }, [document, onAccessDenied, onOfflineEditsChanged, onPermissionRecovery, token]);
+
+  useEffect(() => {
+    const onDocumentUpdate = (_update: Uint8Array, origin: unknown) => {
+      if (origin === providerRef.current) return;
+      if (
+        manuallyDisconnectedRef.current ||
+        connectionStatusRef.current !== WebSocketStatus.Connected ||
+        !isSyncedRef.current
+      ) {
+        hasOfflineEditsRef.current = true;
+        void onOfflineEditsChanged(true);
+      }
+    };
+    document.on("update", onDocumentUpdate);
+    return () => document.off("update", onDocumentUpdate);
+  }, [document, onOfflineEditsChanged]);
 
   useEffect(() => {
     const activeProvider = providerRef.current;
@@ -201,17 +474,29 @@ function CollaborativeDocument({
 
   function disconnectFromSync() {
     if (!provider) return;
+    manuallyDisconnectedRef.current = true;
+    try {
+      sessionStorage.setItem(MANUAL_DISCONNECT_KEY, "true");
+    } catch {
+      // The current tab can still disconnect even if storage is unavailable.
+    }
     setIsManuallyDisconnected(true);
     setIsSynced(false);
-    provider.disconnect();
+    provider.configuration.websocketProvider.disconnect();
   }
 
   function reconnectToSync() {
     if (!provider) return;
+    manuallyDisconnectedRef.current = false;
+    try {
+      sessionStorage.removeItem(MANUAL_DISCONNECT_KEY);
+    } catch {
+      // Reconnect for this session even if storage is unavailable.
+    }
     setIsManuallyDisconnected(false);
     setConnectionStatus(WebSocketStatus.Connecting);
     setIsSynced(false);
-    void provider.connect();
+    void provider.configuration.websocketProvider.connect();
   }
 
   return (
@@ -258,7 +543,7 @@ function CollaborativeDocument({
               document={document}
               provider={provider}
               user={guest}
-              readOnly={isReadOnly}
+              readOnly={isReadOnly || isRecovering}
             />
           ) : (
             <p className="loading-message editor-paper">Connecting your document…</p>
@@ -278,8 +563,8 @@ function CollaborativeDocument({
               <p className="eyebrow">EXPERIMENT WITH YOUR CONNECTION</p>
               <h2 id="sync-lab-title">Sync Lab</h2>
             </div>
-            <span className={`sync-lab-state${isConnected ? " is-connected" : isReconnecting ? " is-reconnecting" : ""}`}>
-              {statusLabel}
+          <span className={`sync-lab-state${isConnected ? " is-connected" : isReconnecting ? " is-reconnecting" : ""}`}>
+              {isRecovering ? "Saving private copy…" : statusLabel}
             </span>
           </div>
           <div className="sync-lab-controls">
@@ -289,14 +574,14 @@ function CollaborativeDocument({
                 <button
                   type="button"
                   onClick={disconnectFromSync}
-                  disabled={!provider || !isConnected}
+                  disabled={!provider || !isConnected || isRecovering}
                 >
                   Disconnect
                 </button>
                 <button
                   type="button"
                   onClick={reconnectToSync}
-                  disabled={!provider || isConnected || isReconnecting}
+                  disabled={!provider || isConnected || isReconnecting || isRecovering}
                 >
                   Reconnect
                 </button>
@@ -335,6 +620,16 @@ function CollaborativeDocument({
             </div>
           </div>
         </section>
+        {recoveryNotice && (
+          <section className="recovery-message" role="status">
+            <p>{recoveryNotice}</p>
+            {recoveryCopyText && (
+              <button type="button" onClick={onDownloadPrivateCopy}>
+                Download private copy
+              </button>
+            )}
+          </section>
+        )}
         <p className="demo-notice">
           {isReadOnly
             ? "You have read-only access to this shared demo room."
@@ -365,6 +660,8 @@ function CollaborativeEditor({
       CollaborationCaret.configure({ provider, user }),
     ],
     editorProps: {
+      createSelectionBetween: (_view, anchor, head) =>
+        createSafeTextSelection(anchor, head),
       attributes: {
         class: "sync-editor",
         "aria-label": "Collaborative document editor",
