@@ -99,6 +99,7 @@ export default function AuthGate() {
   const [showPassword, setShowPassword] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [demoBusy, setDemoBusy] = useState<DemoUsername | "lab" | null>(null);
   const [view, setView] = useState<"workspace" | "editor">("workspace");
   const [selectedDocument, setSelectedDocument] = useState({
     id: "syncspace-demo",
@@ -213,16 +214,22 @@ export default function AuthGate() {
     }
   }
 
-  async function signInAsDemo(username: DemoUsername) {
-    setBusy(true);
+  async function signInAsDemo(
+    username: DemoUsername,
+    source: DemoUsername | "lab" = username,
+  ) {
+    setDemoBusy(source);
     setError("");
     setNotice("");
 
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 15_000);
     try {
       const response = await fetch(`${API_URL}/auth/demo-login`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ username }),
+        signal: controller.signal,
       });
       const body = await readResponse(response);
       if (!response.ok) {
@@ -240,10 +247,15 @@ export default function AuthGate() {
       sessionStorage.setItem(TOKEN_KEY, token);
       setAccessToken(token);
       setUser(account);
-    } catch {
-      setError("Could not reach SyncSpace. Check that the server is running.");
+    } catch (demoError) {
+      setError(
+        demoError instanceof DOMException && demoError.name === "AbortError"
+          ? "Sign-in timed out. Check that the server is running, then try again."
+          : "Could not reach SyncSpace. Check that the server is running.",
+      );
     } finally {
-      setBusy(false);
+      window.clearTimeout(timer);
+      setDemoBusy(null);
     }
   }
 
@@ -369,10 +381,10 @@ export default function AuthGate() {
                 <button
                   type="button"
                   className="role-signin"
-                  disabled={busy}
+                  disabled={demoBusy !== null}
                   onClick={() => void signInAsDemo(card.username)}
                 >
-                  {busy ? "Please wait…" : "Sign in"}
+                  {demoBusy === card.username ? "Please wait…" : "Sign in"}
                 </button>
               </div>
             ))}
@@ -381,10 +393,10 @@ export default function AuthGate() {
           <button
             type="button"
             className="primary-pill login-lab-cta"
-            disabled={busy}
-            onClick={() => void signInAsDemo("editor")}
+            disabled={demoBusy !== null}
+            onClick={() => void signInAsDemo("editor", "lab")}
           >
-            Break the network in the Sync Lab
+            {demoBusy === "lab" ? "Please wait…" : "Break the network in the Sync Lab"}
           </button>
 
           <div className="auth-divider"><span>or continue with email</span></div>
