@@ -13,6 +13,14 @@ const Editor = dynamic(() => import("./Editor"), {
   ),
 });
 
-export default function EditorLoader({ token, userId }: { token: string; userId: string }) {
-  return <Editor token={token} userId={userId} />;
+export default function EditorLoader({
+  token,
+  userId,
+  onSessionExpired,
+}: {
+  token: string;
+  userId: string;
+  onSessionExpired: () => void;
+}) {
+  return <Editor token={token} userId={userId} onSessionExpired={onSessionExpired} />;
 }

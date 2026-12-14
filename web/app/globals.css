@@ -798,6 +798,396 @@ button {
   color: #9a3e30;
 }
 
+/* Branching */
+.branch-studio {
+  margin-top: 22px;
+  padding: 20px;
+  border: 1px solid #e5e8e1;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgb(40 55 40 / 4%);
+}
+
+.branch-studio-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.branch-studio-heading .eyebrow {
+  margin-bottom: 5px;
+}
+
+.branch-studio-heading h2 {
+  margin: 0;
+  color: #29362b;
+  font-size: 19px;
+  letter-spacing: -.03em;
+}
+
+.branch-studio-description {
+  max-width: 70ch;
+  margin: 8px 0 0;
+  color: #5b6a5c;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.branch-create-form {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid #edf0eb;
+}
+
+.branch-create-form label {
+  display: block;
+  margin-bottom: 8px;
+  color: #47564a;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.branch-create-row {
+  display: flex;
+  gap: 10px;
+}
+
+.branch-create-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #d9dfd7;
+  border-radius: 8px;
+  color: #26332a;
+  font: inherit;
+  font-size: 13px;
+}
+
+.branch-create-row input:focus-visible {
+  border-color: #287a59;
+  outline: 2px solid rgb(40 122 89 / 20%);
+}
+
+.branch-create-row button,
+.branch-list-item button,
+.branch-compare-actions button,
+.branch-merge-actions button {
+  flex: 0 0 auto;
+  padding: 10px 14px;
+  border: 1px solid #287a59;
+  border-radius: 8px;
+  background: #287a59;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.branch-create-row button:disabled,
+.branch-list-item button:disabled,
+.branch-merge-actions button:disabled {
+  border-color: #cdd6cc;
+  background: #eef1ec;
+  color: #7d8a7d;
+  cursor: not-allowed;
+}
+
+.branch-hint {
+  margin: 8px 0 0;
+  color: #6b7a6c;
+  font-size: 12px;
+}
+
+.branch-message {
+  margin: 12px 0 0;
+  color: #315b39;
+  font-size: 13px;
+}
+
+.branch-message.is-error {
+  color: #9b3427;
+}
+
+.branch-list {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.branch-list-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 1px solid #edf0eb;
+  border-radius: 10px;
+}
+
+.branch-list-item div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.branch-list-item strong {
+  color: #29362b;
+  font-size: 13px;
+}
+
+.branch-list-item span {
+  color: #75836f;
+  font-size: 11px;
+}
+
+.branch-list-item button {
+  padding: 8px 12px;
+  border-color: #cbd9cd;
+  background: #fff;
+  color: #287a59;
+}
+
+.branch-compare {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid #edf0eb;
+}
+
+.branch-compare-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.branch-compare-heading .eyebrow {
+  margin-bottom: 4px;
+}
+
+.branch-compare-heading h3 {
+  margin: 0;
+  color: #29362b;
+  font-size: 17px;
+  letter-spacing: -.02em;
+}
+
+.branch-compare-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.branch-compare-actions button {
+  padding: 8px 12px;
+  border-color: #cbd9cd;
+  background: #fff;
+  color: #287a59;
+}
+
+.branch-status {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #fff5e6;
+  color: #8b6324;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.branch-status.is-connected {
+  background: #edf5ed;
+  color: #315b39;
+}
+
+.branch-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
+.branch-compare-grid > .editor-card {
+  min-width: 0;
+}
+
+.branch-paragraph-list {
+  max-height: 360px;
+  margin: 0;
+  padding: 20px 20px 20px 42px;
+  overflow-y: auto;
+  color: #2b372d;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.branch-paragraph-list li {
+  padding: 6px 8px;
+  border-left: 3px solid transparent;
+  border-radius: 4px;
+}
+
+.branch-paragraph-list li.is-changed {
+  border-left-color: #7fb08f;
+  background: #f3f9f3;
+}
+
+.branch-paragraph-list li.is-conflict {
+  border-left-color: #c86a4a;
+  background: #fdf3ee;
+}
+
+.branch-paragraph-list li.is-empty {
+  color: #7d8a7d;
+  list-style: none;
+  margin-left: -24px;
+}
+
+.branch-empty-paragraph {
+  color: #98a396;
+  font-style: italic;
+}
+
+.branch-conflict-warning {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border: 1px solid #f0d3c5;
+  border-radius: 8px;
+  background: #fdf3ee;
+  color: #8a3c22;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.branch-merge {
+  margin-top: 16px;
+  padding: 14px;
+  border: 1px solid #edf0eb;
+  border-radius: 10px;
+}
+
+.branch-merge-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.branch-merge-heading strong {
+  color: #29362b;
+  font-size: 13px;
+}
+
+.branch-merge-heading span {
+  color: #75836f;
+  font-size: 11px;
+}
+
+.branch-merge-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.branch-merge-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid #f0f2ed;
+  border-radius: 8px;
+}
+
+.branch-merge-row label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.branch-merge-row input[type="checkbox"] {
+  margin-top: 3px;
+  accent-color: #287a59;
+}
+
+.branch-merge-text {
+  color: #2b372d;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.branch-merge-row.status-conflict {
+  border-color: #f0d3c5;
+  background: #fdf3ee;
+}
+
+.branch-merge-badge {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #f1f4ef;
+  color: #5c6b5c;
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.branch-merge-row.status-branch-changed .branch-merge-badge {
+  background: #edf5ed;
+  color: #315b39;
+}
+
+.branch-merge-row.status-conflict .branch-merge-badge {
+  background: #fbe3d8;
+  color: #8a3c22;
+}
+
+.branch-merge-row.status-already-merged .branch-merge-badge {
+  background: #eef1f8;
+  color: #4b5a7a;
+}
+
+.branch-merge-list li.is-empty {
+  color: #7d8a7d;
+  font-size: 12px;
+}
+
+.branch-merge-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.branch-merge-actions small {
+  color: #75836f;
+  font-size: 11px;
+}
+
+@media (max-width: 820px) {
+  .branch-compare-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .branch-create-row {
+    flex-direction: column;
+  }
+
+  .branch-create-row button {
+    width: 100%;
+  }
+}
+
 @media (max-width: 520px) {
   .editor-pair {
     grid-template-columns: 1fr;

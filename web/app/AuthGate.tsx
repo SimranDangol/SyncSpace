@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { z } from "zod";
 import EditorLoader from "./EditorLoader";
@@ -71,10 +71,21 @@ export default function AuthGate() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
+  const expireSession = useCallback(() => {
+    sessionStorage.removeItem(TOKEN_KEY);
+    setAccessToken(null);
+    setUser(null);
+    setMode("login");
+    setNotice("Your session expired. Sign in again.");
+  }, []);
+
   useEffect(() => {
     const token = sessionStorage.getItem(TOKEN_KEY);
     if (!token || !isUnexpiredJwt(token)) {
       sessionStorage.removeItem(TOKEN_KEY);
+      if (token) {
+        window.setTimeout(() => setNotice("Your session expired. Sign in again."), 0);
+      }
       window.setTimeout(() => setReady(true), 0);
       return;
     }
@@ -96,6 +107,15 @@ export default function AuthGate() {
       })
       .finally(() => setReady(true));
   }, []);
+
+  useEffect(() => {
+    if (!accessToken) return;
+    const checkExpiry = () => {
+      if (!isUnexpiredJwt(accessToken)) expireSession();
+    };
+    const timer = window.setInterval(checkExpiry, 30_000);
+    return () => window.clearInterval(timer);
+  }, [accessToken, expireSession]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -241,7 +261,11 @@ export default function AuthGate() {
           <span>Signed in as {user.displayName}</span>
           <button type="button" onClick={signOut}>Sign out</button>
         </div>
-        <EditorLoader token={accessToken} userId={user.id} />
+        <EditorLoader
+          token={accessToken}
+          userId={user.id}
+          onSessionExpired={expireSession}
+        />
       </>
     );
   }

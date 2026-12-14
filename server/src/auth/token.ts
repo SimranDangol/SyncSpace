@@ -2,7 +2,9 @@ import jwt from "jsonwebtoken";
 import { config } from "../config.js";
 import { UnauthorizedError } from "../errors/AppError.js";
 
-export const ACCESS_TOKEN_LIFETIME_SECONDS = 15 * 60;
+// Demo sessions should survive a manual test pass or a recorded walkthrough.
+// A production deployment should use short-lived tokens plus a refresh flow.
+export const ACCESS_TOKEN_LIFETIME_SECONDS = 8 * 60 * 60;
 
 export function createAccessToken(userId: string): string {
   return jwt.sign({}, config.jwtSecret, {
