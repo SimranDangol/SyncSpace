@@ -362,12 +362,27 @@ function CollaborativeDocument({
   const [isManuallyDisconnected, setIsManuallyDisconnected] = useState(
     hasSavedManualDisconnect,
   );
+  const [isBrowserOnline, setIsBrowserOnline] = useState(() =>
+    typeof navigator === "undefined" ? true : navigator.onLine,
+  );
   const [artificialDelayMs, setArtificialDelayMs] = useState(0);
   const connectionStatusRef = useRef(connectionStatus);
   const isSyncedRef = useRef(false);
   const hasOfflineEditsRef = useRef(hasRestoredOfflineEdits);
   const isReadOnlyRef = useRef(true);
   const manuallyDisconnectedRef = useRef(false);
+
+  useEffect(() => {
+    const updateBrowserNetworkStatus = () => setIsBrowserOnline(navigator.onLine);
+    window.addEventListener("online", updateBrowserNetworkStatus);
+    window.addEventListener("offline", updateBrowserNetworkStatus);
+    updateBrowserNetworkStatus();
+
+    return () => {
+      window.removeEventListener("online", updateBrowserNetworkStatus);
+      window.removeEventListener("offline", updateBrowserNetworkStatus);
+    };
+  }, []);
 
   useEffect(() => {
     let activeProvider: HocuspocusProvider | null = null;
@@ -568,6 +583,16 @@ function CollaborativeDocument({
             </span>
           </div>
           <div className="sync-lab-controls">
+            <div className="sync-lab-control sync-lab-browser-network">
+              <span className="sync-lab-label">Browser network (DevTools)</span>
+              <strong className={isBrowserOnline ? "is-online" : "is-offline"} aria-live="polite">
+                {isBrowserOnline ? "Online" : "Offline"}
+              </strong>
+              <small>
+                Test real browser offline mode in DevTools. This is separate from the app&apos;s
+                Disconnect button.
+              </small>
+            </div>
             <div className="sync-lab-control sync-lab-connection">
               <span className="sync-lab-label">Real connection</span>
               <div className="sync-lab-buttons">
