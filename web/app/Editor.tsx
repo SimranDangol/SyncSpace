@@ -725,7 +725,7 @@ function CollaborativeDocument({
           </span>
           {onSwitchUser && (
             <button type="button" className="topbar-switch" onClick={onSwitchUser}>
-              Switch user
+              Sign out
             </button>
           )}
         </div>

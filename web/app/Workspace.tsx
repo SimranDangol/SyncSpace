@@ -279,7 +279,7 @@ export default function Workspace({
             Sync Lab
           </button>
           <button type="button" className="workspace-nav" onClick={onSignOut}>
-            Switch user
+            Sign out
           </button>
         </nav>
 
