@@ -3105,3 +3105,79 @@ h3 {
     max-width: none;
   }
 }
+
+/* Login screen balance: centered hero, fits one screen height */
+.login-screen {
+  min-height: 100svh;
+}
+
+.login-hero {
+  position: relative;
+  justify-content: center;
+}
+
+.login-hero .brand-mark-light {
+  position: absolute;
+  top: 26px;
+  left: 32px;
+}
+
+.login-hero h1 {
+  margin: 0;
+  max-width: 13ch;
+  font-size: clamp(38px, 4vw, 56px);
+}
+
+.login-hero p {
+  margin-top: 16px;
+}
+
+.login-diagram {
+  margin-top: 36px;
+  padding-right: 18%;
+}
+
+.login-panel {
+  padding: 28px 0;
+}
+
+.login-panel h2 {
+  font-size: clamp(24px, 2.6vw, 32px);
+}
+
+.role-row {
+  padding: 13px 2px;
+}
+
+.role-avatar {
+  width: 40px;
+  height: 40px;
+}
+
+.login-lab-cta {
+  margin-top: 18px;
+}
+
+.login-panel .auth-divider {
+  margin: 20px 0 12px;
+}
+
+@media (max-width: 760px) {
+  .login-hero {
+    justify-content: flex-start;
+    padding-bottom: 40px;
+  }
+
+  .login-hero .brand-mark-light {
+    position: static;
+  }
+
+  .login-hero h1 {
+    margin-top: 42px;
+  }
+
+  .login-diagram {
+    margin-top: 28px;
+    padding-right: 4%;
+  }
+}
