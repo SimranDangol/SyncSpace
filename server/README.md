@@ -1,6 +1,6 @@
 # SyncSpace server authentication
 
-The server supports public demo identities, email/password signup and login, email verification through Resend, Google OAuth sign-in, document membership roles, and JWT-protected document APIs and sync connections. Passwords are stored as scrypt hashes; verification tokens are random, single-use, expire after 30 minutes, and only their SHA-256 hashes are stored. JWTs contain only the user ID as `sub` and expire after 15 minutes. Authentication routes are rate-limited.
+The server supports public demo identities, email/password signup and login, email verification through Resend, Google OAuth sign-in, document membership roles, and JWT-protected document APIs and sync connections. Passwords are stored as scrypt hashes; verification tokens are random, single-use, expire after 30 minutes, and only their SHA-256 hashes are stored. JWTs contain only the user ID as `sub` and expire after 8 hours for demo and manual-test sessions. Authentication routes are rate-limited.
 
 ## Prisma migrations
 

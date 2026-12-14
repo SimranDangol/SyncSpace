@@ -60,6 +60,7 @@ export default function BranchStudio({
   mainEditor,
   guest,
   readOnly,
+  onSessionExpired,
 }: {
   token: string;
   documentName: string;
@@ -67,6 +68,7 @@ export default function BranchStudio({
   mainEditor: TiptapEditor | null;
   guest: PresenceUser;
   readOnly: boolean;
+  onSessionExpired: () => void;
 }) {
   const [branches, setBranches] = useState<BranchSummary[]>([]);
   const [name, setName] = useState("");
@@ -85,6 +87,10 @@ export default function BranchStudio({
         branches?: BranchSummary[];
         error?: { message?: string };
       };
+      if (response.status === 401) {
+        onSessionExpired();
+        return;
+      }
       if (!response.ok) {
         throw new Error(body.error?.message ?? "Could not load branches.");
       }
@@ -92,7 +98,7 @@ export default function BranchStudio({
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Could not load branches.");
     }
-  }, [documentName, token]);
+  }, [documentName, onSessionExpired, token]);
 
   useEffect(() => {
     let cancelled = false;
@@ -106,6 +112,10 @@ export default function BranchStudio({
           branches?: BranchSummary[];
           error?: { message?: string };
         };
+        if (response.status === 401) {
+          onSessionExpired();
+          return;
+        }
         if (!response.ok) {
           throw new Error(body.error?.message ?? "Could not load branches.");
         }
@@ -122,7 +132,7 @@ export default function BranchStudio({
     return () => {
       cancelled = true;
     };
-  }, [documentName, token]);
+  }, [documentName, onSessionExpired, token]);
 
   async function createBranch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -156,6 +166,10 @@ export default function BranchStudio({
         branch?: BranchSummary;
         error?: { message?: string };
       };
+      if (response.status === 401) {
+        onSessionExpired();
+        return;
+      }
       if (!response.ok || !body.branch) {
         throw new Error(body.error?.message ?? "Could not create the branch.");
       }
@@ -236,6 +250,7 @@ export default function BranchStudio({
           guest={guest}
           mainEditor={mainEditor}
           readOnly={readOnly}
+          onSessionExpired={onSessionExpired}
           onClose={() => setActiveBranch(null)}
           onMerged={(count) =>
             setNotice(`Merged ${count} paragraph${count === 1 ? "" : "s"} into main. The branch is unchanged.`)
@@ -252,6 +267,7 @@ function BranchCompare({
   guest,
   mainEditor,
   readOnly,
+  onSessionExpired,
   onClose,
   onMerged,
 }: {
@@ -260,6 +276,7 @@ function BranchCompare({
   guest: PresenceUser;
   mainEditor: TiptapEditor | null;
   readOnly: boolean;
+  onSessionExpired: () => void;
   onClose: () => void;
   onMerged: (count: number) => void;
 }) {
@@ -300,6 +317,7 @@ function BranchCompare({
       },
       onAuthenticationFailed: () => {
         setBranchReadOnly(true);
+        onSessionExpired();
       },
       onStatus: ({ status }) => setConnectionStatus(status),
     });
@@ -310,7 +328,7 @@ function BranchCompare({
       branchProvider.destroy();
       websocketProvider.destroy();
     };
-  }, [branch.documentName, document, token]);
+  }, [branch.documentName, document, onSessionExpired, token]);
 
   useEffect(() => {
     return () => {
@@ -412,6 +430,10 @@ function BranchCompare({
           body: JSON.stringify({ mergedSections: ordered, conflictSections: conflicts }),
         },
       );
+      if (response.status === 401) {
+        onSessionExpired();
+        return;
+      }
       if (!response.ok) {
         throw new Error("Sections were added to main, but the merge could not be logged.");
       }

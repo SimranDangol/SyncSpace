@@ -62,7 +62,7 @@ export default function AuthCallbackPage() {
     if (!isUnexpiredJwt(token)) {
       finish({
         status: "error",
-        message: "The sign-in token was invalid or expired. Start Google sign-in again and finish within 15 minutes.",
+        message: "The sign-in token was invalid or expired. Start Google sign-in again.",
       });
       return;
     }

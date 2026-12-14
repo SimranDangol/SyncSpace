@@ -105,7 +105,15 @@ function getAwarenessUsers(states: StatesArray): AwarenessUser[] {
   return [...usersByClient.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export default function Editor({ token, userId }: { token: string; userId: string }) {
+export default function Editor({
+  token,
+  userId,
+  onSessionExpired,
+}: {
+  token: string;
+  userId: string;
+  onSessionExpired: () => void;
+}) {
   const [document, setDocument] = useState<Y.Doc | null>(null);
   const [guest, setGuest] = useState<PresenceUser | null>(null);
   const [localPersistenceAvailable, setLocalPersistenceAvailable] = useState<boolean | null>(null);
@@ -314,6 +322,7 @@ export default function Editor({ token, userId }: { token: string; userId: strin
       onOfflineEditsChanged={updateOfflineEditMarker}
       onPermissionRecovery={recoverPermission}
       onAccessDenied={handleAccessDenied}
+      onSessionExpired={onSessionExpired}
       recoveryNotice={recoveryNotice}
       recoveryCopyText={recoveryCopyText}
       onDownloadPrivateCopy={downloadPrivateCopy}
@@ -336,6 +345,7 @@ function CollaborativeDocument({
   onOfflineEditsChanged,
   onPermissionRecovery,
   onAccessDenied,
+  onSessionExpired,
   recoveryNotice,
   recoveryCopyText,
   onDownloadPrivateCopy,
@@ -348,6 +358,7 @@ function CollaborativeDocument({
   onOfflineEditsChanged: (pending: boolean) => Promise<void>;
   onPermissionRecovery: (document: Y.Doc, outcome: RecoveryOutcome) => Promise<void>;
   onAccessDenied: () => void;
+  onSessionExpired: () => void;
   recoveryNotice: string;
   recoveryCopyText: string;
   onDownloadPrivateCopy: () => void;
@@ -681,6 +692,7 @@ function CollaborativeDocument({
           mainEditor={mainEditor}
           guest={guest}
           readOnly={isReadOnly || isRecovering}
+          onSessionExpired={onSessionExpired}
         />
         {recoveryNotice && (
           <section className="recovery-message" role="status">
