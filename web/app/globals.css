@@ -3616,6 +3616,49 @@ h3 {
   line-height: 1.5;
 }
 
+/* Compact member rows: one-line name, one-line controls, scrollable list */
+.workspace-members {
+  gap: 14px;
+  overflow-y: auto;
+  padding-right: 4px;
+  min-height: 0;
+}
+
+.workspace-members li {
+  align-items: flex-start;
+}
+
+.member-avatar {
+  margin-top: 1px;
+}
+
+.member-main > span:first-child {
+  display: block;
+  max-width: 185px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+}
+
+.member-controls {
+  flex-wrap: nowrap;
+  align-items: center;
+  margin-top: 5px;
+}
+
+.member-controls select {
+  padding: 4px 6px;
+  background: transparent;
+  font-size: 12px;
+}
+
+.member-remove-button {
+  padding: 4px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 /* Panel buttons live inside the paper as its footer toolbar */
 .rail-buttons {
   position: static;
