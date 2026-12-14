@@ -617,6 +617,51 @@ function CollaborativeDocument({
   const savedLabel =
     isConnected && isSynced ? "Saved and synced" : isRecovering ? "Saving private copy…" : statusLabel;
 
+  const panelButtons = (
+    <div className="rail-buttons" role="group" aria-label="Document panels">
+      <button
+        type="button"
+        aria-pressed={activePanel === "branches"}
+        className={activePanel === "branches" ? "is-active" : undefined}
+        onClick={() => togglePanel("branches")}
+      >
+        Branches
+      </button>
+      <button
+        type="button"
+        aria-pressed={activePanel === "comments"}
+        className={activePanel === "comments" ? "is-active" : undefined}
+        onClick={() => togglePanel("comments")}
+      >
+        Comments
+      </button>
+      <button
+        type="button"
+        aria-pressed={activePanel === "history"}
+        className={activePanel === "history" ? "is-active" : undefined}
+        onClick={() => togglePanel("history")}
+      >
+        History
+      </button>
+      <button
+        type="button"
+        aria-pressed={activePanel === "sentences"}
+        className={activePanel === "sentences" ? "is-active" : undefined}
+        onClick={() => togglePanel("sentences")}
+      >
+        Sentences
+      </button>
+      <button
+        type="button"
+        aria-pressed={activePanel === "assistant"}
+        className={activePanel === "assistant" ? "is-active" : undefined}
+        onClick={() => togglePanel("assistant")}
+      >
+        Assistant
+      </button>
+    </div>
+  );
+
   return (
     <main className="workspace editor-workspace">
       <header className="topbar editor-topbar">
@@ -691,6 +736,7 @@ function CollaborativeDocument({
       <div className={`editor-layout${showTwoEditorDemo ? " is-two-editor-demo" : ""}`}>
         <section className="editor-center" aria-labelledby="document-title">
           {showTwoEditorDemo ? (
+            <>
             <div className="editor-pair">
               <div className="editor-card">
                 <div className="editor-pane-heading">Editor 1 · Shared document</div>
@@ -711,6 +757,8 @@ function CollaborativeDocument({
                 readOnly={isReadOnly || isRecovering}
               />
             </div>
+            {panelButtons}
+            </>
           ) : (
             <div className="editor-card main-paper">
               <FormattingToolbar editor={mainEditor} />
@@ -734,52 +782,10 @@ function CollaborativeDocument({
                   You can read this document. Ask {ownerName} for edit access to change it.
                 </p>
               )}
+              {panelButtons}
             </div>
           )}
         </section>
-      </div>
-
-      <div className="rail-buttons" role="group" aria-label="Document panels">
-            <button
-              type="button"
-              aria-pressed={activePanel === "branches"}
-              className={activePanel === "branches" ? "is-active" : undefined}
-              onClick={() => togglePanel("branches")}
-            >
-              Branches
-            </button>
-            <button
-              type="button"
-              aria-pressed={activePanel === "comments"}
-              className={activePanel === "comments" ? "is-active" : undefined}
-              onClick={() => togglePanel("comments")}
-            >
-              Comments
-            </button>
-            <button
-              type="button"
-              aria-pressed={activePanel === "history"}
-              className={activePanel === "history" ? "is-active" : undefined}
-              onClick={() => togglePanel("history")}
-            >
-              History
-            </button>
-            <button
-              type="button"
-              aria-pressed={activePanel === "sentences"}
-              className={activePanel === "sentences" ? "is-active" : undefined}
-              onClick={() => togglePanel("sentences")}
-            >
-              Sentences
-            </button>
-            <button
-              type="button"
-              aria-pressed={activePanel === "assistant"}
-              className={activePanel === "assistant" ? "is-active" : undefined}
-              onClick={() => togglePanel("assistant")}
-            >
-              Assistant
-            </button>
       </div>
 
       {activePanel !== "none" && (

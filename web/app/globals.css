@@ -3560,6 +3560,18 @@ h3 {
   }
 }
 
+/* Panel buttons live inside the paper as its footer toolbar */
+.rail-buttons {
+  position: static;
+  transform: none;
+  width: auto;
+  margin: 14px 0 0;
+  border-top: 1px solid #eef0f7;
+  border-radius: 0 0 20px 20px;
+  background: #fff;
+  justify-content: center;
+}
+
 /* Panel buttons: calm horizontal bar under the top bar (not floating) */
 .rail-buttons {
   position: static;
