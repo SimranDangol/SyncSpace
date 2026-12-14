@@ -3181,3 +3181,14 @@ h3 {
     padding-right: 4%;
   }
 }
+
+/* Login headline: wider block, wraps in two balanced lines */
+.login-hero h1 {
+  max-width: 20ch;
+  font-size: clamp(36px, 3.8vw, 54px);
+  letter-spacing: -0.03em;
+}
+
+.login-hero p {
+  max-width: 52ch;
+}
