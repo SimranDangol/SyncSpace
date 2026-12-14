@@ -612,7 +612,7 @@ function CollaborativeDocument({
 
   const roleKey = docRole?.toLowerCase() ?? "";
   const avatarColor =
-    roleKey === "owner" ? "#0f766e" : roleKey === "editor" ? "#bf1e63" : roleKey === "viewer" ? "#b45309" : "#5b5b7a";
+    roleKey === "owner" ? "#0f766e" : "#47506b";
   const userDisplayName = currentUserName ?? guest.name;
   const savedLabel =
     isConnected && isSynced ? "Saved and synced" : isRecovering ? "Saving private copy…" : statusLabel;

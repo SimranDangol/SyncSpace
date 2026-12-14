@@ -3659,6 +3659,23 @@ h3 {
   white-space: nowrap;
 }
 
+/* No red/salmon in member controls: plain muted text buttons */
+.member-remove-button {
+  border: 0;
+  background: transparent;
+  color: #b9b7dd;
+}
+
+.member-remove-button:hover:not(:disabled) {
+  border-color: transparent;
+  color: #fff;
+  text-decoration: underline;
+}
+
+.member-controls select {
+  background: transparent;
+}
+
 /* Panel buttons live inside the paper as its footer toolbar */
 .rail-buttons {
   position: static;

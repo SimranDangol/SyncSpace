@@ -29,10 +29,8 @@ type ActivityItem = {
 
 function roleColor(role: string): string {
   const key = role.toLowerCase();
-  if (key === "owner") return "#0f766e";
-  if (key === "editor") return "#bf1e63";
-  if (key === "viewer") return "#b45309";
-  return "#5b5b7a";
+  // Calm single-hue avatars: teal for the owner, slate for everyone else.
+  return key === "owner" ? "#0f766e" : "#47506b";
 }
 
 function formatEdited(value: string): string {
@@ -254,7 +252,7 @@ export default function Workspace({
   const myDemoRole =
     documents.find((document) => document.id === DEMO_DOCUMENT_ID)?.role ?? null;
   const canManageMembers = myDemoRole === "OWNER";
-  const dotColors = ["#d97706", "#0f766e", "#bf1e63", "#5b5b7a"];
+  const dotColors = ["#0f766e", "#5b8a72", "#47506b", "#3f7d6b"];
 
   return (
     <div className="workspace-screen">
