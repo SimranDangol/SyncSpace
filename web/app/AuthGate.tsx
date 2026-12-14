@@ -241,7 +241,7 @@ export default function AuthGate() {
           <span>Signed in as {user.displayName}</span>
           <button type="button" onClick={signOut}>Sign out</button>
         </div>
-        <EditorLoader token={accessToken} />
+        <EditorLoader token={accessToken} userId={user.id} />
       </>
     );
   }

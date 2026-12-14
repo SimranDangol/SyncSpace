@@ -705,6 +705,48 @@ button {
   text-align: center;
 }
 
+.recovery-message {
+  margin-top: 18px;
+  padding: 16px 18px;
+  border: 1px solid #d8e8d9;
+  border-radius: 10px;
+  background: #f1f7f0;
+  color: #315b39;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.recovery-message p {
+  margin: 0;
+}
+
+.recovery-message p + p {
+  margin-top: 8px;
+}
+
+.recovery-message button {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px solid #b6d0b8;
+  border-radius: 8px;
+  background: #fff;
+  color: #287a59;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.recovery-message button:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
+.recovery-message.is-error {
+  border-color: #f0d2ca;
+  background: #fff4f0;
+  color: #9a3e30;
+}
+
 @media (max-width: 520px) {
   .topbar {
     height: 62px;
