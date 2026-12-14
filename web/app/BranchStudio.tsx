@@ -192,20 +192,12 @@ export default function BranchStudio({
   }
 
   return (
+    <>
     <section className="branch-studio" aria-labelledby="branch-studio-title">
-      <div className="branch-studio-heading">
-        <div>
-          <p className="eyebrow">BRANCH WITHOUT TOUCHING MAIN</p>
-          <h2 id="branch-studio-title">Document branches</h2>
-          <p className="branch-studio-description">
-            A branch copies the current document. Edit it on its own, compare it with main,
-            then merge only the paragraphs you choose. Main is never overwritten.
-          </p>
-        </div>
-      </div>
+      <h2 id="branch-studio-title" className="branches-sidebar-title">Branches</h2>
 
       <form className="branch-create-form" onSubmit={createBranch}>
-        <label htmlFor="branch-name">New branch name</label>
+        <label htmlFor="branch-name">New branch</label>
         <div className="branch-create-row">
           <input
             id="branch-name"
@@ -216,7 +208,7 @@ export default function BranchStudio({
             disabled={busy || readOnly}
           />
           <button type="submit" disabled={busy || readOnly || !mainEditor}>
-            {busy ? "Creating…" : "Create branch"}
+            {busy ? "Creating…" : "New branch"}
           </button>
         </div>
         {readOnly && (
@@ -226,6 +218,8 @@ export default function BranchStudio({
 
       {error && <p className="branch-message is-error" role="alert">{error}</p>}
       {notice && <p className="branch-message" role="status">{notice}</p>}
+
+      <div className="branch-main-item" aria-current="true">main</div>
 
       {branches.length > 0 && (
         <ul className="branch-list" aria-label="Document branches">
@@ -240,12 +234,13 @@ export default function BranchStudio({
                 onClick={() => setActiveBranch(branch)}
                 aria-pressed={activeBranch?.id === branch.id}
               >
-                {activeBranch?.id === branch.id ? "Comparing" : "Compare and edit"}
+                {activeBranch?.id === branch.id ? "Comparing" : "Compare"}
               </button>
             </li>
           ))}
         </ul>
       )}
+    </section>
 
       {activeBranch && (
         <BranchCompare
@@ -265,7 +260,7 @@ export default function BranchStudio({
           }}
         />
       )}
-    </section>
+    </>
   );
 }
 

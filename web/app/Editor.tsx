@@ -32,8 +32,14 @@ import ActivityLog from "./ActivityLog";
 import VersionHistory from "./VersionHistory";
 import Comments from "./Comments";
 
-const DOCUMENT_NAME = "syncspace-demo";
-const MANUAL_DISCONNECT_KEY = "syncspace:manual-disconnect:syncspace-demo";
+const DEFAULT_DOCUMENT_NAME = "syncspace-demo";
+
+function manualDisconnectKey(documentName: string): string {
+  return `syncspace:manual-disconnect:${documentName}`;
+}
+
+const API_URL =
+  (process.env.NEXT_PUBLIC_API_URL?.trim() || "http://localhost:1234").replace(/\/+$/, "");
 const COLLABORATION_URL =
   process.env.NEXT_PUBLIC_WS_URL?.trim() || "ws://localhost:1234/collaboration";
 const GUEST_STORAGE_KEY = "syncspace:demo-guest";
@@ -79,9 +85,9 @@ function getGuestUser(): PresenceUser {
   return user;
 }
 
-function hasSavedManualDisconnect(): boolean {
+function hasSavedManualDisconnect(documentName: string): boolean {
   try {
-    return sessionStorage.getItem(MANUAL_DISCONNECT_KEY) === "true";
+    return sessionStorage.getItem(manualDisconnectKey(documentName)) === "true";
   } catch {
     return false;
   }
@@ -111,10 +117,20 @@ function getAwarenessUsers(states: StatesArray): AwarenessUser[] {
 export default function Editor({
   token,
   userId,
+  documentName = DEFAULT_DOCUMENT_NAME,
+  documentTitle = "Project notes",
+  currentUserName,
+  onBackToWorkspace,
+  onSwitchUser,
   onSessionExpired,
 }: {
   token: string;
   userId: string;
+  documentName?: string;
+  documentTitle?: string;
+  currentUserName?: string;
+  onBackToWorkspace?: () => void;
+  onSwitchUser?: () => void;
   onSessionExpired: () => void;
 }) {
   const [document, setDocument] = useState<Y.Doc | null>(null);
@@ -152,7 +168,7 @@ export default function Editor({
       }
 
       const ydoc = new Y.Doc();
-      const persistence = new IndexeddbPersistence(DOCUMENT_NAME, ydoc);
+      const persistence = new IndexeddbPersistence(documentName, ydoc);
       documentRef.current = ydoc;
       persistenceRef.current = persistence;
       try {
@@ -191,7 +207,7 @@ export default function Editor({
       documentRef.current = null;
       void persistence?.destroy().finally(() => ydoc?.destroy());
     };
-  }, [userId]);
+  }, [userId, documentName]);
 
   const updateOfflineEditMarker = useCallback(async (pending: boolean): Promise<void> => {
     const persistence = persistenceRef.current;
@@ -226,7 +242,7 @@ export default function Editor({
       if (sharedPersistence) {
         await sharedPersistence.clearData();
       } else {
-        await clearDocument(DOCUMENT_NAME);
+        await clearDocument(documentName);
       }
       sharedDocumentCleared = true;
       setHasRestoredOfflineEdits(false);
@@ -247,7 +263,7 @@ export default function Editor({
       }
 
       const freshDocument = new Y.Doc();
-      const freshPersistence = new IndexeddbPersistence(DOCUMENT_NAME, freshDocument);
+      const freshPersistence = new IndexeddbPersistence(documentName, freshDocument);
       documentRef.current = freshDocument;
       persistenceRef.current = freshPersistence;
       await freshPersistence.whenSynced;
@@ -265,7 +281,7 @@ export default function Editor({
     } finally {
       recoveryInProgressRef.current = false;
     }
-  }, [userId]);
+  }, [userId, documentName]);
 
   const downloadPrivateCopy = useCallback(() => {
     if (!recoveryCopyText) return;
@@ -321,6 +337,11 @@ export default function Editor({
       guest={guest}
       localPersistenceAvailable={localPersistenceAvailable}
       token={token}
+      documentName={documentName}
+      documentTitle={documentTitle}
+      currentUserName={currentUserName}
+      onBackToWorkspace={onBackToWorkspace}
+      onSwitchUser={onSwitchUser}
       hasRestoredOfflineEdits={hasRestoredOfflineEdits}
       onOfflineEditsChanged={updateOfflineEditMarker}
       onPermissionRecovery={recoverPermission}
@@ -344,6 +365,11 @@ function CollaborativeDocument({
   guest,
   localPersistenceAvailable,
   token,
+  documentName,
+  documentTitle,
+  currentUserName,
+  onBackToWorkspace,
+  onSwitchUser,
   hasRestoredOfflineEdits,
   onOfflineEditsChanged,
   onPermissionRecovery,
@@ -357,6 +383,11 @@ function CollaborativeDocument({
   guest: PresenceUser;
   localPersistenceAvailable: boolean | null;
   token: string;
+  documentName: string;
+  documentTitle: string;
+  currentUserName?: string;
+  onBackToWorkspace?: () => void;
+  onSwitchUser?: () => void;
   hasRestoredOfflineEdits: boolean;
   onOfflineEditsChanged: (pending: boolean) => Promise<void>;
   onPermissionRecovery: (document: Y.Doc, outcome: RecoveryOutcome) => Promise<void>;
@@ -371,19 +402,24 @@ function CollaborativeDocument({
   const [provider, setProvider] = useState<HocuspocusProvider | null>(null);
   const providerRef = useRef<HocuspocusProvider | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<WebSocketStatus>(() =>
-    hasSavedManualDisconnect() ? WebSocketStatus.Disconnected : WebSocketStatus.Connecting,
+    hasSavedManualDisconnect(documentName) ? WebSocketStatus.Disconnected : WebSocketStatus.Connecting,
   );
   const [isSynced, setIsSynced] = useState(false);
   const [activeUsers, setActiveUsers] = useState<AwarenessUser[]>([]);
   const [isReadOnly, setIsReadOnly] = useState(true);
   const [isRecovering, setIsRecovering] = useState(false);
-  const [isManuallyDisconnected, setIsManuallyDisconnected] = useState(
-    hasSavedManualDisconnect,
+  const [isManuallyDisconnected, setIsManuallyDisconnected] = useState(() =>
+    hasSavedManualDisconnect(documentName),
   );
   const [isBrowserOnline, setIsBrowserOnline] = useState(() =>
     typeof navigator === "undefined" ? true : navigator.onLine,
   );
   const [artificialDelayMs, setArtificialDelayMs] = useState(0);
+  const [railTab, setRailTab] = useState<"comments" | "history">("comments");
+  const [docRole, setDocRole] = useState<string | null>(null);
+  const [ownerName, setOwnerName] = useState("the owner");
+  const [newParagraph, setNewParagraph] = useState("");
+  const [paragraphCount, setParagraphCount] = useState(0);
   const connectionStatusRef = useRef(connectionStatus);
   const isSyncedRef = useRef(false);
   const hasOfflineEditsRef = useRef(hasRestoredOfflineEdits);
@@ -403,8 +439,66 @@ function CollaborativeDocument({
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    const headers = { authorization: `Bearer ${token}` };
+    const encoded = encodeURIComponent(documentName);
+    void fetch(`${API_URL}/documents/${encoded}`, { headers, cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const body = (await response.json().catch(() => ({}))) as {
+          document?: { role?: string };
+        };
+        if (!cancelled && body.document?.role) setDocRole(body.document.role);
+      })
+      .catch(() => undefined);
+    void fetch(`${API_URL}/documents/${encoded}/members`, { headers, cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const body = (await response.json().catch(() => ({}))) as {
+          members?: { displayName: string; role: string }[];
+        };
+        const owner = body.members?.find((member) => member.role === "OWNER");
+        if (!cancelled && owner) setOwnerName(owner.displayName);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [documentName, token]);
+
+  useEffect(() => {
+    if (!mainEditor) return;
+    const updateCount = () => {
+      setParagraphCount(mainEditor.getJSON().content?.length ?? 0);
+    };
+    updateCount();
+    mainEditor.on("update", updateCount);
+    return () => {
+      mainEditor.off("update", updateCount);
+    };
+  }, [mainEditor]);
+
+  function addParagraph() {
+    const text = newParagraph.trim();
+    if (!mainEditor || !text || isReadOnly || isRecovering) return;
+    mainEditor
+      .chain()
+      .focus()
+      .insertContentAt(mainEditor.state.doc.content.size, {
+        type: "paragraph",
+        content: [{ type: "text", text }],
+      })
+      .run();
+    setNewParagraph("");
+  }
+
+  function scrollToSyncLab() {
+    window.document.getElementById("sync-lab")?.scrollIntoView({ behavior: "smooth" });
+  }
+
+  useEffect(() => {
     let activeProvider: HocuspocusProvider | null = null;
-    const startDisconnected = hasSavedManualDisconnect();
+    const startDisconnected = hasSavedManualDisconnect(documentName);
     manuallyDisconnectedRef.current = startDisconnected;
     const websocketProvider = new HocuspocusProviderWebsocket({
       url: COLLABORATION_URL,
@@ -412,7 +506,7 @@ function CollaborativeDocument({
     });
     const provider = new HocuspocusProvider({
       websocketProvider,
-      name: DOCUMENT_NAME,
+      name: documentName,
       token,
       document,
       onAuthenticated: ({ scope }) => {
@@ -468,7 +562,7 @@ function CollaborativeDocument({
       provider.destroy();
       websocketProvider.destroy();
     };
-  }, [document, onAccessDenied, onOfflineEditsChanged, onPermissionRecovery, token]);
+  }, [document, documentName, onAccessDenied, onOfflineEditsChanged, onPermissionRecovery, token]);
 
   useEffect(() => {
     const onDocumentUpdate = (_update: Uint8Array, origin: unknown) => {
@@ -513,7 +607,7 @@ function CollaborativeDocument({
     if (!provider) return;
     manuallyDisconnectedRef.current = true;
     try {
-      sessionStorage.setItem(MANUAL_DISCONNECT_KEY, "true");
+      sessionStorage.setItem(manualDisconnectKey(documentName), "true");
     } catch {
       // The current tab can still disconnect even if storage is unavailable.
     }
@@ -526,7 +620,7 @@ function CollaborativeDocument({
     if (!provider) return;
     manuallyDisconnectedRef.current = false;
     try {
-      sessionStorage.removeItem(MANUAL_DISCONNECT_KEY);
+      sessionStorage.removeItem(manualDisconnectKey(documentName));
     } catch {
       // Reconnect for this session even if storage is unavailable.
     }
@@ -536,14 +630,35 @@ function CollaborativeDocument({
     void provider.configuration.websocketProvider.connect();
   }
 
+  const roleKey = docRole?.toLowerCase() ?? "";
+  const avatarColor =
+    roleKey === "owner" ? "#3535e6" : roleKey === "editor" ? "#bf1e63" : roleKey === "viewer" ? "#0a7d5c" : "#5b5b7a";
+  const userDisplayName = currentUserName ?? guest.name;
+  const savedLabel =
+    isConnected && isSynced ? "Saved and synced" : isRecovering ? "Saving private copy…" : statusLabel;
+
   return (
-    <main className="workspace">
-      <header className="topbar">
-        <Link className="brand" href="/" aria-label="SyncSpace home">
-          <span className="brand-mark" aria-hidden="true">S</span>
-          <span>SyncSpace</span>
-        </Link>
+    <main className="workspace editor-workspace">
+      <header className="topbar editor-topbar">
+        <div className="topbar-left">
+          {onBackToWorkspace ? (
+            <button type="button" className="topbar-nav" onClick={onBackToWorkspace}>
+              Workspace
+            </button>
+          ) : (
+            <Link className="topbar-nav" href="/" aria-label="SyncSpace home">
+              Workspace
+            </Link>
+          )}
+          <span className="topbar-title">{documentTitle}</span>
+        </div>
         <div className="topbar-actions">
+          <div className="connection-status" role="status" aria-live="polite">
+            <span
+              className={`status-indicator${isConnected ? " is-connected" : isReconnecting ? " is-reconnecting" : ""}`}
+            />
+            {savedLabel}
+          </div>
           <div className="presence-list" aria-label="People in this document">
             {activeUsers.map((user) => (
               <span
@@ -556,75 +671,195 @@ function CollaborativeDocument({
               </span>
             ))}
           </div>
-          <div className="connection-status" role="status" aria-live="polite">
-            <span
-              className={`status-indicator${isConnected ? " is-connected" : isReconnecting ? " is-reconnecting" : ""}`}
-            />
-            {statusLabel}
-          </div>
+          <span className="topbar-user">
+            <span className="topbar-avatar" style={{ backgroundColor: avatarColor }} aria-hidden="true">
+              {userDisplayName.charAt(0).toUpperCase()}
+            </span>
+            {userDisplayName}
+            {docRole ? `, ${docRole.toLowerCase()}` : ""}
+          </span>
+          {onSwitchUser && (
+            <button type="button" className="topbar-switch" onClick={onSwitchUser}>
+              Switch user
+            </button>
+          )}
+          <button type="button" className="topbar-lab-button" onClick={scrollToSyncLab}>
+            Open Sync Lab
+          </button>
         </div>
       </header>
 
-      <section
-        className={`document-shell${showTwoEditorDemo ? " is-two-editor-demo" : ""}`}
-        aria-labelledby="document-title"
-      >
-        <div className="document-heading">
-          <p className="eyebrow">SHARED DEMO ROOM</p>
-          <h1 id="document-title">Untitled document</h1>
-          <p className="document-hint">
-            Open this page in another tab to try live collaboration.
-          </p>
-          <button
-            className="demo-toggle"
-            type="button"
-            aria-expanded={showTwoEditorDemo}
-            onClick={() => setShowTwoEditorDemo((visible) => !visible)}
-          >
-            {showTwoEditorDemo ? "Close two-editor demo" : "Try two-editor demo"}
-          </button>
-        </div>
+      <div className={`editor-layout${showTwoEditorDemo ? " is-two-editor-demo" : ""}`}>
+        <BranchStudio
+          token={token}
+          documentName={documentName}
+          mainDocument={document}
+          mainEditor={mainEditor}
+          guest={guest}
+          readOnly={isReadOnly || isRecovering}
+          onSessionExpired={onSessionExpired}
+        />
 
-        <div className={showTwoEditorDemo ? "editor-pair" : undefined}>
-          <div className="editor-card">
-            {showTwoEditorDemo && <div className="editor-pane-heading">Editor 1 · Shared document</div>}
-            {provider ? (
-              <CollaborativeEditor
+        <section className="editor-center" aria-labelledby="document-title">
+          {showTwoEditorDemo ? (
+            <div className="editor-pair">
+              <div className="editor-card">
+                <div className="editor-pane-heading">Editor 1 · Shared document</div>
+                {provider ? (
+                  <CollaborativeEditor
+                    document={document}
+                    provider={provider}
+                    user={guest}
+                    readOnly={isReadOnly || isRecovering}
+                    onReady={handleEditorReady}
+                  />
+                ) : (
+                  <p className="loading-message editor-paper">Connecting your document…</p>
+                )}
+              </div>
+              <LocalDemoEditor
                 document={document}
-                provider={provider}
-                user={guest}
                 readOnly={isReadOnly || isRecovering}
-                onReady={handleEditorReady}
               />
-            ) : (
-              <p className="loading-message editor-paper">Connecting your document…</p>
-            )}
-            <footer className="editor-footer">
-              <span>Room: {DOCUMENT_NAME}</span>
-              <span>
-                {localPersistenceAvailable ? "Saved in this browser" : "Local storage unavailable"}
-                {" · "}
-                {isSynced ? "All changes synced" : "Waiting for server sync"}
-              </span>
-            </footer>
-          </div>
-          {showTwoEditorDemo && (
-            <LocalDemoEditor
-              document={document}
-              readOnly={isReadOnly || isRecovering}
-            />
-          )}
-        </div>
-        <section className="sync-lab" aria-labelledby="sync-lab-title">
-          <div className="sync-lab-heading">
-            <div>
-              <p className="eyebrow">EXPERIMENT WITH YOUR CONNECTION</p>
-              <h2 id="sync-lab-title">Sync Lab</h2>
             </div>
-          <span className={`sync-lab-state${isConnected ? " is-connected" : isReconnecting ? " is-reconnecting" : ""}`}>
-              {isRecovering ? "Saving private copy…" : statusLabel}
-            </span>
+          ) : (
+            <>
+              <div className="floating-toolbar">
+                <FormattingToolbar editor={mainEditor} />
+              </div>
+              <div className="editor-card main-paper">
+                <div className="editor-paper-wrap">
+                  <h1 id="document-title" className="paper-title">
+                    {documentTitle}
+                  </h1>
+                  {provider ? (
+                    <CollaborativeEditor
+                      document={document}
+                      provider={provider}
+                      user={guest}
+                      readOnly={isReadOnly || isRecovering}
+                      onReady={handleEditorReady}
+                      showToolbar={false}
+                    />
+                  ) : (
+                    <p className="loading-message editor-paper">Connecting your document…</p>
+                  )}
+                </div>
+                {isReadOnly && !isRecovering && (
+                  <p className="viewer-banner" role="status">
+                    You can read this document. Ask {ownerName} for edit access to change it.
+                  </p>
+                )}
+                <div className="add-paragraph-row">
+                  <input
+                    type="text"
+                    value={newParagraph}
+                    onChange={(event) => setNewParagraph(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") addParagraph();
+                    }}
+                    placeholder="Write the next paragraph"
+                    aria-label="New paragraph text"
+                    disabled={isReadOnly || isRecovering}
+                  />
+                  <button
+                    type="button"
+                    onClick={addParagraph}
+                    disabled={isReadOnly || isRecovering || !newParagraph.trim()}
+                  >
+                    Add paragraph
+                  </button>
+                </div>
+                <footer className="editor-footer">
+                  <span>Room: {documentName}</span>
+                  <span>
+                    {localPersistenceAvailable ? "Saved in this browser" : "Local storage unavailable"}
+                    {" · "}
+                    {isSynced ? "All changes synced" : "Waiting for server sync"}
+                  </span>
+                </footer>
+              </div>
+            </>
+          )}
+        </section>
+
+        <aside className="side-rail" aria-label="Comments and history">
+          <div className="rail-tabs" role="tablist" aria-label="Comments and history">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={railTab === "comments"}
+              className={railTab === "comments" ? "is-active" : undefined}
+              onClick={() => setRailTab("comments")}
+            >
+              Comments
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={railTab === "history"}
+              className={railTab === "history" ? "is-active" : undefined}
+              onClick={() => setRailTab("history")}
+            >
+              History
+            </button>
           </div>
+          {railTab === "comments" ? (
+            <Comments
+              token={token}
+              documentName={documentName}
+              mainEditor={mainEditor}
+              onSessionExpired={onSessionExpired}
+            />
+          ) : (
+            <>
+              <VersionHistory
+                token={token}
+                documentName={documentName}
+                readOnly={isReadOnly || isRecovering}
+                onSessionExpired={onSessionExpired}
+              />
+              <ActivityLog
+                token={token}
+                documentName={documentName}
+                onSessionExpired={onSessionExpired}
+              />
+            </>
+          )}
+        </aside>
+      </div>
+        <section id="sync-lab" className="sync-lab-pro" aria-labelledby="sync-lab-title">
+          <div className="sync-lab-hero">
+            <h2 id="sync-lab-title">Pull the plug. Keep writing.</h2>
+            <p>
+              Disconnect a user, type on both sides, then reconnect. For the hard case, demote a
+              user while they are away: the server refuses their edits but saves a private copy.
+            </p>
+          </div>
+          <div className="sync-diagram" aria-hidden="true">
+            <span className="sync-node is-a">A</span>
+            <span className="sync-line" />
+            <span className="sync-server-box">
+              <strong>Sync server</strong>
+              <small>{paragraphCount} lines saved in Postgres</small>
+            </span>
+            <span className="sync-line" />
+            <span className="sync-node is-b">B</span>
+          </div>
+          <div className="sync-lab-light">
+            <div className="sync-lab-col">
+              <h3>Conditions</h3>
+              <button
+                className="demo-toggle"
+                type="button"
+                aria-expanded={showTwoEditorDemo}
+                onClick={() => setShowTwoEditorDemo((visible) => !visible)}
+              >
+                {showTwoEditorDemo ? "Close two-editor demo" : "Try two-editor demo"}
+              </button>
+              <span className={`sync-lab-state${isConnected ? " is-connected" : isReconnecting ? " is-reconnecting" : ""}`}>
+                {isRecovering ? "Saving private copy…" : statusLabel}
+              </span>
           <div className="sync-lab-controls">
             <div className="sync-lab-control sync-lab-browser-network">
               <span className="sync-lab-label">Browser network (DevTools)</span>
@@ -687,33 +922,17 @@ function CollaborativeDocument({
               </small>
             </div>
           </div>
+            </div>
+            <div className="sync-lab-col">
+              <ActivityLog
+                title="What the server saw"
+                token={token}
+                documentName={documentName}
+                onSessionExpired={onSessionExpired}
+              />
+            </div>
+          </div>
         </section>
-        <ActivityLog
-          token={token}
-          documentName={DOCUMENT_NAME}
-          onSessionExpired={onSessionExpired}
-        />
-        <VersionHistory
-          token={token}
-          documentName={DOCUMENT_NAME}
-          readOnly={isReadOnly || isRecovering}
-          onSessionExpired={onSessionExpired}
-        />
-        <Comments
-          token={token}
-          documentName={DOCUMENT_NAME}
-          mainEditor={mainEditor}
-          onSessionExpired={onSessionExpired}
-        />
-        <BranchStudio
-          token={token}
-          documentName={DOCUMENT_NAME}
-          mainDocument={document}
-          mainEditor={mainEditor}
-          guest={guest}
-          readOnly={isReadOnly || isRecovering}
-          onSessionExpired={onSessionExpired}
-        />
         {recoveryNotice && (
           <section className="recovery-message" role="status">
             <p>{recoveryNotice}</p>
@@ -726,10 +945,9 @@ function CollaborativeDocument({
         )}
         <p className="demo-notice">
           {isReadOnly
-            ? "You have read-only access to this shared demo room."
-            : "This is a shared demo room. Only signed-in members can edit it."}
+            ? "You have read-only access to this document."
+            : "Only signed-in members can edit this document."}
         </p>
-      </section>
     </main>
   );
 }
@@ -788,12 +1006,14 @@ function CollaborativeEditor({
   user,
   readOnly,
   onReady,
+  showToolbar = true,
 }: {
   document: Y.Doc;
   provider: HocuspocusProvider;
   user: PresenceUser;
   readOnly: boolean;
   onReady?: (editor: TiptapEditor) => void;
+  showToolbar?: boolean;
 }) {
   const editor = useEditor({
     immediatelyRender: false,
@@ -823,7 +1043,7 @@ function CollaborativeEditor({
 
   return (
     <>
-      <FormattingToolbar editor={editor} />
+      {showToolbar && <FormattingToolbar editor={editor} />}
       <div className="editor-paper">
         {editor ? (
           <EditorContent editor={editor} />
@@ -859,6 +1079,16 @@ function FormattingToolbar({ editor }: { editor: TiptapEditor | null }) {
         <em>I</em>
       </button>
       <span className="toolbar-divider" aria-hidden="true" />
+      <button
+        type="button"
+        className="toolbar-button toolbar-heading-button"
+        aria-label="Heading"
+        aria-pressed={editor?.isActive("heading", { level: 2 }) ?? false}
+        disabled={!editor}
+        onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
+      >
+        Heading
+      </button>
       <button
         type="button"
         className="toolbar-button"

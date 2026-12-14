@@ -31,10 +31,12 @@ function formatTimestamp(value: string): string {
 export default function ActivityLog({
   token,
   documentName,
+  title = "Recent activity",
   onSessionExpired,
 }: {
   token: string;
   documentName: string;
+  title?: string;
   onSessionExpired: () => void;
 }) {
   const [activity, setActivity] = useState<ActivityItem[]>([]);
@@ -97,7 +99,7 @@ export default function ActivityLog({
       <div className="activity-log-heading">
         <div>
           <p className="eyebrow">WHAT CHANGED</p>
-          <h2 id="activity-log-title">Recent activity</h2>
+          <h2 id="activity-log-title">{title}</h2>
         </div>
         <button
           type="button"

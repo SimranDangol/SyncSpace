@@ -4,6 +4,37 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { z } from "zod";
 import EditorLoader from "./EditorLoader";
+import Workspace from "./Workspace";
+
+const DEMO_ROLE_CARDS: {
+  username: DemoUsername;
+  initial: string;
+  color: string;
+  heading: string;
+  description: string;
+}[] = [
+  {
+    username: "owner",
+    initial: "A",
+    color: "#3535e6",
+    heading: "Alice, owner",
+    description: "Edits and changes other people's roles",
+  },
+  {
+    username: "editor",
+    initial: "B",
+    color: "#bf1e63",
+    heading: "Bo, editor",
+    description: "Writes and comments",
+  },
+  {
+    username: "viewer",
+    initial: "S",
+    color: "#0a7d5c",
+    heading: "Sam, viewer",
+    description: "Reads only",
+  },
+];
 
 const TOKEN_KEY = "syncspace:access-token";
 const API_URL =
@@ -68,6 +99,11 @@ export default function AuthGate() {
   const [showPassword, setShowPassword] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<"workspace" | "editor">("workspace");
+  const [selectedDocument, setSelectedDocument] = useState({
+    id: "syncspace-demo",
+    title: "Project notes",
+  });
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
@@ -243,7 +279,13 @@ export default function AuthGate() {
     setAccessToken(null);
     setUser(null);
     setMode("login");
+    setView("workspace");
     setNotice("");
+  }
+
+  function openDocument(document: { id: string; title: string }) {
+    setSelectedDocument(document);
+    setView("editor");
   }
 
   if (!ready) {
@@ -255,18 +297,159 @@ export default function AuthGate() {
   }
 
   if (user && accessToken) {
-    return (
-      <>
-        <div className="auth-session-bar">
-          <span>Signed in as {user.displayName}</span>
-          <button type="button" onClick={signOut}>Sign out</button>
-        </div>
-        <EditorLoader
+    if (view === "workspace") {
+      return (
+        <Workspace
           token={accessToken}
-          userId={user.id}
+          currentUserName={user.displayName}
+          onOpenDocument={openDocument}
+          onSignOut={signOut}
           onSessionExpired={expireSession}
         />
-      </>
+      );
+    }
+    return (
+      <EditorLoader
+        token={accessToken}
+        userId={user.id}
+        documentName={selectedDocument.id}
+        documentTitle={selectedDocument.title}
+        currentUserName={user.displayName}
+        onBackToWorkspace={() => setView("workspace")}
+        onSwitchUser={signOut}
+        onSessionExpired={expireSession}
+      />
+    );
+  }
+
+  if (mode === "login") {
+    return (
+      <main className="login-screen">
+        <section className="login-hero" aria-labelledby="login-hero-title">
+          <span className="brand-mark-light" aria-hidden="true">
+            <span className="brand-dot is-light" />
+            <span className="brand-dot is-mint" />
+            SyncSpace
+          </span>
+          <h1 id="login-hero-title">
+            Collaborative documents that survive disconnection.
+          </h1>
+          <p>Go offline and keep writing. Your changes merge when you come back.</p>
+          <div className="login-diagram" aria-hidden="true">
+            <span className="login-node is-a" />
+            <span className="login-line is-solid" />
+            <span className="login-dot" />
+            <span className="login-line is-dashed" />
+            <span className="login-dot" />
+            <span className="login-line is-solid" />
+            <span className="login-node is-b" />
+          </div>
+        </section>
+
+        <section className="login-panel" aria-labelledby="auth-title">
+          <h2 id="auth-title">Who do you want to be?</h2>
+          <p className="login-panel-sub">
+            No sign-up. The server decides what each role can do.
+          </p>
+
+          <div className="role-rows">
+            {DEMO_ROLE_CARDS.map((card) => (
+              <div className="role-row" key={card.username}>
+                <span
+                  className="role-avatar"
+                  style={{ backgroundColor: card.color }}
+                  aria-hidden="true"
+                >
+                  {card.initial}
+                </span>
+                <span className="role-row-text">
+                  <strong>{card.heading}</strong>
+                  <small>{card.description}</small>
+                </span>
+                <button
+                  type="button"
+                  className="role-signin"
+                  disabled={busy}
+                  onClick={() => void signInAsDemo(card.username)}
+                >
+                  {busy ? "Please wait…" : "Sign in"}
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            className="primary-pill login-lab-cta"
+            disabled={busy}
+            onClick={() => void signInAsDemo("editor")}
+          >
+            Break the network in the Sync Lab
+          </button>
+
+          <div className="auth-divider"><span>or continue with email</span></div>
+          <a className="auth-google" href={`${API_URL}/auth/google`}>
+            <span aria-hidden="true">G</span>
+            Continue with Google
+          </a>
+
+          <form className="auth-form" onSubmit={submit}>
+            <label>
+              Email
+              <input
+                autoComplete="email"
+                maxLength={254}
+                required
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+            </label>
+            <label>
+              Password
+              <span className="auth-password-input">
+                <input
+                  autoComplete="current-password"
+                  minLength={1}
+                  maxLength={128}
+                  required
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                />
+                <button
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                  className="password-visibility"
+                  type="button"
+                  onClick={() => setShowPassword((visible) => !visible)}
+                >
+                  {showPassword ? "Hide" : "Show"}
+                </button>
+              </span>
+            </label>
+            <button className="auth-submit" type="submit" disabled={busy}>
+              {busy ? "Please wait…" : "Sign in"}
+            </button>
+          </form>
+          <p className="auth-switch">
+            New to SyncSpace?{" "}
+            <button
+              type="button"
+              onClick={() => {
+                setMode("signup");
+                setError("");
+                setNotice("");
+              }}
+            >
+              Create an account
+            </button>
+          </p>
+
+          {notice && <p className="auth-notice" role="status">{notice}</p>}
+          {error && <p className="auth-error" role="alert">{error}</p>}
+        </section>
+      </main>
     );
   }
 
@@ -377,26 +560,6 @@ export default function AuthGate() {
                 {mode === "signup" ? "Sign in" : "Create an account"}
               </button>
             </p>
-            {mode === "login" && (
-              <section className="auth-demo" aria-labelledby="demo-login-title">
-                <div className="auth-divider"><span>or try the demo</span></div>
-                <h2 id="demo-login-title">Explore as a demo user</h2>
-                <p>Try the shared document with different permissions.</p>
-                <div className="auth-demo-options">
-                  {(["owner", "editor", "viewer"] as const).map((username) => (
-                    <button
-                      key={username}
-                      className="auth-demo-button"
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void signInAsDemo(username)}
-                    >
-                      {busy ? "Please wait…" : `Continue as ${username}`}
-                    </button>
-                  ))}
-                </div>
-              </section>
-            )}
           </>
         )}
 
