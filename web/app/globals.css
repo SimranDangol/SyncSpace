@@ -411,6 +411,10 @@ button {
   padding: clamp(48px, 9vh, 88px) 0 64px;
 }
 
+.document-shell.is-two-editor-demo {
+  width: min(100% - 32px, 1280px);
+}
+
 .document-heading {
   margin-bottom: 28px;
 }
@@ -436,6 +440,41 @@ button {
   margin: 10px 0 0;
   color: #778078;
   font-size: 14px;
+}
+
+.demo-toggle {
+  margin-top: 16px;
+  padding: 9px 13px;
+  border: 1px solid #cbd9cd;
+  border-radius: 8px;
+  background: #fff;
+  color: #287a59;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.demo-toggle:hover {
+  background: #f3f8f2;
+}
+
+.editor-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
+.editor-pair > .editor-card {
+  min-width: 0;
+}
+
+.editor-pane-heading {
+  padding: 12px 18px;
+  border-bottom: 1px solid #edf0eb;
+  color: #536253;
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .editor-card {
@@ -760,6 +799,10 @@ button {
 }
 
 @media (max-width: 520px) {
+  .editor-pair {
+    grid-template-columns: 1fr;
+  }
+
   .topbar {
     height: 62px;
     padding: 0 18px;
