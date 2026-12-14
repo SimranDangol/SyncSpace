@@ -64,7 +64,7 @@ button {
   margin: 0 0 8px;
   color: #71806f;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: .12em;
 }
 
@@ -111,7 +111,7 @@ button {
 
 .auth-google span {
   font-size: 17px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .auth-divider {
@@ -171,7 +171,7 @@ button {
 
 .password-visibility:hover {
   background: #f1f4ef;
-  color: #3535e6;
+  color: #0f766e;
 }
 
 .auth-form input {
@@ -187,7 +187,7 @@ button {
 }
 
 .auth-form input:focus {
-  border-color: #3535e6;
+  border-color: #0f766e;
   box-shadow: 0 0 0 3px rgb(40 122 89 / 12%);
 }
 
@@ -199,8 +199,8 @@ button {
 
 .auth-submit {
   margin-top: 3px;
-  border-color: #3535e6;
-  background: #3535e6;
+  border-color: #0f766e;
+  background: #0f766e;
   color: white;
 }
 
@@ -219,8 +219,8 @@ button {
   padding: 0;
   border: 0;
   background: transparent;
-  color: #3535e6;
-  font-weight: 700;
+  color: #0f766e;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -256,7 +256,7 @@ button {
   border: 1px solid #dfe4dc;
   border-radius: 9px;
   background: #f8faf7;
-  color: #3535e6;
+  color: #0f766e;
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -264,7 +264,7 @@ button {
 }
 
 .auth-demo-button:hover:not(:disabled) {
-  border-color: #3535e6;
+  border-color: #0f766e;
   background: #edf5ed;
 }
 
@@ -307,8 +307,8 @@ button {
 .auth-session-bar button {
   border: 0;
   background: transparent;
-  color: #3535e6;
-  font-weight: 700;
+  color: #0f766e;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -328,7 +328,7 @@ button {
   gap: 10px;
   color: #273629;
   font-size: 17px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.04em;
   text-decoration: none;
 }
@@ -423,7 +423,7 @@ button {
   margin: 0 0 13px;
   color: #71806f;
   font-size: 10px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.13em;
 }
 
@@ -448,9 +448,9 @@ button {
   border: 1px solid #cbd9cd;
   border-radius: 8px;
   background: #fff;
-  color: #3535e6;
+  color: #0f766e;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -474,7 +474,7 @@ button {
   border-bottom: 1px solid #edf0eb;
   color: #536253;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .editor-card {
@@ -520,7 +520,7 @@ button {
   background: #fff5e6;
   color: #8b6324;
   font-size: 11px;
-  font-weight: 650;
+  font-weight: 500;
 }
 
 .sync-lab-state.is-connected {
@@ -557,11 +557,11 @@ button {
   gap: 8px;
   color: #3e493e;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .sync-lab-control output {
-  color: #3535e6;
+  color: #0f766e;
   font-variant-numeric: tabular-nums;
 }
 
@@ -573,11 +573,11 @@ button {
 
 .sync-lab-control input[type="range"] {
   width: 100%;
-  accent-color: #3535e6;
+  accent-color: #0f766e;
 }
 
 .sync-lab-persistence strong {
-  color: #3535e6;
+  color: #0f766e;
   font-size: 13px;
 }
 
@@ -586,7 +586,7 @@ button {
 }
 
 .sync-lab-browser-network strong.is-online {
-  color: #3535e6;
+  color: #0f766e;
 }
 
 .sync-lab-browser-network strong.is-offline {
@@ -605,15 +605,15 @@ button {
   border: 1px solid #dfe4dc;
   border-radius: 8px;
   background: #fff;
-  color: #3535e6;
+  color: #0f766e;
   font: inherit;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .sync-lab-buttons button:hover:not(:disabled) {
-  border-color: #3535e6;
+  border-color: #0f766e;
   background: #edf5ed;
 }
 
@@ -781,9 +781,9 @@ button {
   border: 1px solid #b6d0b8;
   border-radius: 8px;
   background: #fff;
-  color: #3535e6;
+  color: #0f766e;
   font: inherit;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -845,7 +845,7 @@ button {
   margin-bottom: 8px;
   color: #47564a;
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 500;
 }
 
 .branch-create-row {
@@ -865,7 +865,7 @@ button {
 }
 
 .branch-create-row input:focus-visible {
-  border-color: #3535e6;
+  border-color: #0f766e;
   outline: 2px solid rgb(40 122 89 / 20%);
 }
 
@@ -875,13 +875,13 @@ button {
 .branch-merge-actions button {
   flex: 0 0 auto;
   padding: 10px 14px;
-  border: 1px solid #3535e6;
+  border: 1px solid #0f766e;
   border-radius: 8px;
-  background: #3535e6;
+  background: #0f766e;
   color: #fff;
   font: inherit;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -949,7 +949,7 @@ button {
   padding: 8px 12px;
   border-color: #cbd9cd;
   background: #fff;
-  color: #3535e6;
+  color: #0f766e;
 }
 
 .branch-compare {
@@ -987,7 +987,7 @@ button {
   padding: 8px 12px;
   border-color: #cbd9cd;
   background: #fff;
-  color: #3535e6;
+  color: #0f766e;
 }
 
 .branch-status {
@@ -996,7 +996,7 @@ button {
   background: #fff5e6;
   color: #8b6324;
   font-size: 11px;
-  font-weight: 650;
+  font-weight: 500;
 }
 
 .branch-status.is-connected {
@@ -1116,7 +1116,7 @@ button {
 
 .branch-merge-row input[type="checkbox"] {
   margin-top: 3px;
-  accent-color: #3535e6;
+  accent-color: #0f766e;
 }
 
 .branch-merge-text {
@@ -1138,7 +1138,7 @@ button {
   background: #f1f4ef;
   color: #5c6b5c;
   font-size: 10px;
-  font-weight: 650;
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -1271,15 +1271,15 @@ button {
   border: 1px solid #dfe4dc;
   border-radius: 8px;
   background: #fff;
-  color: #3535e6;
+  color: #0f766e;
   font: inherit;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .activity-log-heading button:hover:not(:disabled) {
-  border-color: #3535e6;
+  border-color: #0f766e;
   background: #edf5ed;
 }
 
@@ -1313,7 +1313,7 @@ button {
   height: 8px;
   margin-top: 6px;
   border-radius: 50%;
-  background: #3535e6;
+  background: #0f766e;
 }
 
 .activity-body {
@@ -1376,16 +1376,16 @@ button {
   border: 1px solid #dfe4dc;
   border-radius: 8px;
   background: #fff;
-  color: #3535e6;
+  color: #0f766e;
   font: inherit;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .version-restore-button:hover:not(:disabled),
 .version-confirm button:hover:not(:disabled) {
-  border-color: #3535e6;
+  border-color: #0f766e;
   background: #edf5ed;
 }
 
@@ -1403,12 +1403,12 @@ button {
   flex-wrap: wrap;
   color: #9b3427;
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 500;
 }
 
 .version-confirm button:first-of-type {
-  border-color: #3535e6;
-  background: #3535e6;
+  border-color: #0f766e;
+  background: #0f766e;
   color: #fff;
 }
 
@@ -1432,7 +1432,7 @@ button {
 .comment-form label {
   color: #47564a;
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 500;
 }
 
 .comment-form select,
@@ -1449,20 +1449,20 @@ button {
 
 .comment-form select:focus-visible,
 .comment-form textarea:focus-visible {
-  border-color: #3535e6;
+  border-color: #0f766e;
   outline: 2px solid rgb(40 122 89 / 20%);
 }
 
 .comment-form > button {
   justify-self: start;
   padding: 10px 14px;
-  border: 1px solid #3535e6;
+  border: 1px solid #0f766e;
   border-radius: 8px;
-  background: #3535e6;
+  background: #0f766e;
   color: #fff;
   font: inherit;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -1480,7 +1480,7 @@ button {
   gap: 8px;
   color: #47564a;
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 500;
 }
 
 .mention-chip {
@@ -1488,16 +1488,16 @@ button {
   border: 1px solid #dfe4dc;
   border-radius: 999px;
   background: #fff;
-  color: #3535e6;
+  color: #0f766e;
   font: inherit;
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 500;
   cursor: pointer;
 }
 
 .mention-chip[aria-pressed="true"] {
-  border-color: #3535e6;
-  background: #3535e6;
+  border-color: #0f766e;
+  background: #0f766e;
   color: #fff;
 }
 
@@ -1524,8 +1524,8 @@ button {
 }
 
 .comment-mentions {
-  color: #3535e6;
-  font-weight: 650;
+  color: #0f766e;
+  font-weight: 500;
 }
 
 .comment-resolved-badge,
@@ -1536,7 +1536,7 @@ button {
   background: #edf5ed;
   color: #315b39;
   font-size: 10px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .comment-mention-badge {
@@ -1556,15 +1556,15 @@ button {
   border: 1px solid #dfe4dc;
   border-radius: 8px;
   background: #fff;
-  color: #3535e6;
+  color: #0f766e;
   font: inherit;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .comment-actions button:hover:not(:disabled) {
-  border-color: #3535e6;
+  border-color: #0f766e;
   background: #edf5ed;
 }
 
@@ -1577,7 +1577,7 @@ button {
 
 :root {
   --ink: #171431;
-  --primary: #3535e6;
+  --primary: #0f766e;
   --mint: #2ee6a8;
   --pink: #bf1e63;
   --app-bg: #e9ebf4;
@@ -1596,12 +1596,12 @@ body {
   color: #fff;
   font: inherit;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .primary-pill:hover:not(:disabled) {
-  background: #2a2ac4;
+  background: #115e59;
 }
 
 .primary-pill:disabled {
@@ -1615,7 +1615,7 @@ body {
   gap: 4px;
   color: #fff;
   font-size: 19px;
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: -.03em;
 }
 
@@ -1655,7 +1655,7 @@ body {
   margin: auto 0 0;
   max-width: 12ch;
   font-size: clamp(40px, 4.6vw, 68px);
-  font-weight: 800;
+  font-weight: 600;
   line-height: 1.04;
   letter-spacing: -.045em;
 }
@@ -1722,7 +1722,7 @@ body {
   margin: 0;
   color: var(--ink);
   font-size: clamp(26px, 3vw, 36px);
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: -.035em;
 }
 
@@ -1754,7 +1754,7 @@ body {
   border-radius: 50%;
   color: #fff;
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .role-row-text {
@@ -1781,7 +1781,7 @@ body {
   color: var(--primary);
   font: inherit;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -1835,7 +1835,7 @@ body {
 .topbar-title {
   color: #fff;
   font-size: 17px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -.02em;
   white-space: nowrap;
 }
@@ -1866,7 +1866,7 @@ body {
   background: rgb(255 255 255 / 10%);
   color: #fff;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -1878,7 +1878,7 @@ body {
   border-radius: 50%;
   color: #fff;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .topbar-switch {
@@ -1903,7 +1903,7 @@ body {
   color: var(--ink);
   font: inherit;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -1939,7 +1939,7 @@ body {
   margin: 0 0 12px;
   color: var(--ink);
   font-size: 15px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .branch-main-item {
@@ -1949,7 +1949,7 @@ body {
   box-shadow: 0 6px 18px rgb(23 20 49 / 8%);
   color: var(--ink);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .branch-create-form {
@@ -2029,7 +2029,7 @@ body {
   width: auto;
   padding: 0 10px;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 500;
 }
 
 .main-paper {
@@ -2047,7 +2047,7 @@ body {
   color: var(--ink);
   font-family: var(--serif);
   font-size: clamp(30px, 3.4vw, 44px);
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -.01em;
 }
 
@@ -2102,7 +2102,7 @@ body {
 
 .add-paragraph-row input:focus-visible {
   border-color: var(--primary);
-  outline: 2px solid rgb(53 53 230 / 18%);
+  outline: 2px solid rgb(15 118 110 / 18%);
 }
 
 .add-paragraph-row button {
@@ -2114,7 +2114,7 @@ body {
   color: #fff;
   font: inherit;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -2151,7 +2151,7 @@ body {
   color: #55557a;
   font: inherit;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -2197,7 +2197,7 @@ body {
 .sync-lab-hero h2 {
   margin: 0;
   font-size: clamp(34px, 4.4vw, 60px);
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: -.04em;
   line-height: 1.05;
 }
@@ -2225,7 +2225,7 @@ body {
   border-radius: 50%;
   color: #fff;
   font-size: 18px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .sync-node.is-a {
@@ -2275,7 +2275,7 @@ body {
 .sync-lab-col h3 {
   margin: 0 0 16px;
   font-size: 22px;
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: -.03em;
 }
 
@@ -2293,7 +2293,7 @@ body {
   border-radius: 999px;
   border-color: var(--primary);
   color: var(--primary);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .sync-lab-pro .activity-log {
@@ -2347,7 +2347,7 @@ body {
 .workspace-nav.is-active {
   background: rgb(255 255 255 / 12%);
   color: #fff;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .workspace-nav:hover {
@@ -2358,7 +2358,7 @@ body {
   margin: 34px 0 10px;
   color: #b9b7dd;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .workspace-members {
@@ -2385,7 +2385,7 @@ body {
   border-radius: 50%;
   color: #fff;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .workspace-main {
@@ -2402,7 +2402,7 @@ body {
 .workspace-heading-row h1 {
   margin: 0;
   font-size: clamp(30px, 3.6vw, 46px);
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: -.04em;
 }
 
@@ -2430,7 +2430,7 @@ body {
   color: #fff;
   font: inherit;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -2466,7 +2466,7 @@ body {
   background: transparent;
   color: var(--ink);
   font: inherit;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   padding: 0;
 }
@@ -2483,7 +2483,7 @@ body {
 .workspace-today-title {
   margin: 36px 0 14px;
   font-size: 22px;
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: -.02em;
 }
 
@@ -2506,7 +2506,7 @@ body {
 .workspace-activity time {
   flex: 0 0 52px;
   color: var(--ink);
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2519,7 +2519,7 @@ body {
 /* Auth card (signup / verify modes) follows the navy theme */
 .auth-page {
   background:
-    radial-gradient(ellipse at 50% 0%, rgb(53 53 230 / 22%), transparent 40rem),
+    radial-gradient(ellipse at 50% 0%, rgb(15 118 110 / 22%), transparent 40rem),
     var(--ink);
 }
 
@@ -2649,7 +2649,7 @@ body {
   color: var(--ink);
   font: inherit;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -2708,7 +2708,7 @@ body {
 .sync-lab-simple-head h2 {
   margin: 0;
   font-size: 20px;
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: -.02em;
 }
 
@@ -2738,7 +2738,7 @@ body {
   border-radius: 999px;
   border-color: var(--primary);
   color: var(--primary);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .demo-notice {
@@ -2780,7 +2780,7 @@ body {
   color: #b9b7dd;
   font: inherit;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -2799,7 +2799,7 @@ body {
   border-radius: 50%;
   color: #fff;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .presence-avatar + .presence-avatar {
@@ -2831,7 +2831,7 @@ body {
   color: var(--ink);
   font: inherit;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -2880,7 +2880,7 @@ body {
   color: var(--ink);
   font: inherit;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -2929,7 +2929,7 @@ body {
   border-radius: 999px;
   border-color: var(--primary);
   color: var(--primary);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .main-paper .toolbar {
@@ -2958,5 +2958,107 @@ body {
 
   .topbar-screen-nav {
     order: 3;
+  }
+}
+
+/* Inter everywhere, softer weights, responsive polish */
+body {
+  font-family: var(--font-inter), Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-weight: 400;
+}
+
+.sync-editor,
+.sync-editor h1,
+.sync-editor h2,
+.sync-editor h3,
+.paper-title {
+  font-family: var(--font-inter), Inter, system-ui, sans-serif;
+}
+
+.sync-editor {
+  font-size: 16.5px;
+  line-height: 1.7;
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .editor-pair {
+    grid-template-columns: 1fr;
+  }
+
+  .branch-compare-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .topbar-user {
+    font-size: 0;
+    padding: 5px;
+  }
+
+  .topbar-avatar {
+    font-size: 12px;
+  }
+
+  .editor-paper-wrap {
+    padding: 22px 20px 4px;
+  }
+
+  .sync-editor {
+    font-size: 16px;
+  }
+
+  .workspace-heading-row h1 {
+    font-size: 28px;
+  }
+
+  .workspace-members {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+  }
+
+  .role-row {
+    gap: 12px;
+  }
+
+  .login-hero h1 {
+    font-size: clamp(32px, 9vw, 44px);
+  }
+}
+
+@media (max-width: 480px) {
+  .documents-table th:nth-child(4),
+  .documents-table td:nth-child(4) {
+    display: none;
+  }
+
+  .topbar-actions {
+    gap: 10px;
+  }
+
+  .connection-status {
+    font-size: 12px;
+  }
+
+  .rail-buttons button {
+    padding: 9px 12px;
+    font-size: 11px;
+  }
+
+  .synclab-screen,
+  .login-panel {
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .synclab-screen {
+    padding: 18px 14px;
   }
 }

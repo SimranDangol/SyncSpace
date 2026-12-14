@@ -16,7 +16,7 @@ const DEMO_ROLE_CARDS: {
   {
     username: "owner",
     initial: "A",
-    color: "#3535e6",
+    color: "#0f766e",
     heading: "Alice, owner",
     description: "Edits and changes other people's roles",
   },
@@ -30,7 +30,7 @@ const DEMO_ROLE_CARDS: {
   {
     username: "viewer",
     initial: "S",
-    color: "#0a7d5c",
+    color: "#b45309",
     heading: "Sam, viewer",
     description: "Reads only",
   },

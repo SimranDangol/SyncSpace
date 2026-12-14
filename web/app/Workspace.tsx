@@ -29,9 +29,9 @@ type ActivityItem = {
 
 function roleColor(role: string): string {
   const key = role.toLowerCase();
-  if (key === "owner") return "#3535e6";
+  if (key === "owner") return "#0f766e";
   if (key === "editor") return "#bf1e63";
-  if (key === "viewer") return "#0a7d5c";
+  if (key === "viewer") return "#b45309";
   return "#5b5b7a";
 }
 
@@ -172,7 +172,7 @@ export default function Workspace({
   }
 
   const namesById = new Map(members.map((member) => [member.id, member.displayName]));
-  const dotColors = ["#d97706", "#3535e6", "#0a7d5c", "#bf1e63"];
+  const dotColors = ["#d97706", "#0f766e", "#bf1e63", "#5b5b7a"];
 
   return (
     <div className="workspace-screen">
