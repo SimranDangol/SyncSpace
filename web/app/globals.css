@@ -644,7 +644,7 @@ button {
 .toolbar-button:hover:not(:disabled),
 .toolbar-button[aria-pressed="true"] {
   background: #edf3ec;
-  color: #31543b;
+  color: #0f766e;
 }
 
 .toolbar-button:disabled {
@@ -3060,5 +3060,48 @@ h3 {
 
   .synclab-screen {
     padding: 18px 14px;
+  }
+}
+
+/* Editor paper polish: centered text column, calmer spacing */
+.editor-paper-wrap {
+  padding: 30px 40px 22px;
+}
+
+.paper-title {
+  max-width: 680px;
+  margin: 0 auto 16px;
+  font-size: clamp(26px, 3vw, 34px);
+}
+
+.main-paper .sync-editor {
+  max-width: 680px;
+  margin: 0 auto;
+  min-height: 180px;
+  line-height: 1.65;
+}
+
+.main-paper .editor-paper {
+  min-height: 220px;
+}
+
+.sync-editor > * + * {
+  margin-top: 0.8em;
+}
+
+.main-paper .viewer-banner {
+  max-width: 680px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+@media (max-width: 760px) {
+  .editor-paper-wrap {
+    padding: 22px 20px 16px;
+  }
+
+  .main-paper .sync-editor,
+  .paper-title {
+    max-width: none;
   }
 }

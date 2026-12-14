@@ -653,7 +653,9 @@ function CollaborativeDocument({
             {savedLabel}
           </div>
           <div className="presence-list" aria-label="People in this document">
-            {activeUsers.map((user) => (
+            {activeUsers
+              .filter((user) => user.name !== guest.name)
+              .map((user) => (
               <span
                 className="presence-avatar"
                 key={user.clientId}
@@ -708,6 +710,7 @@ function CollaborativeDocument({
             <div className="editor-card main-paper">
               <FormattingToolbar editor={mainEditor} />
               <div className="editor-paper-wrap">
+                <h1 className="paper-title">{documentTitle}</h1>
                 {provider ? (
                   <CollaborativeEditor
                     document={document}
@@ -1057,13 +1060,13 @@ function FormattingToolbar({ editor }: { editor: TiptapEditor | null }) {
       </button>
       <button
         type="button"
-        className="toolbar-button"
+        className="toolbar-button toolbar-heading-button"
         aria-label="Bullet list"
         aria-pressed={editor?.isActive("bulletList") ?? false}
         disabled={!editor}
         onClick={() => editor?.chain().focus().toggleBulletList().run()}
       >
-        ••
+        List
       </button>
     </div>
   );
