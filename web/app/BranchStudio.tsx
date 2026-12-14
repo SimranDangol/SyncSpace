@@ -375,12 +375,11 @@ function BranchCompare({
   }, [editor, mainEditor, recompute]);
 
   function toggle(index: number) {
-    setSelected((previous) => {
-      const next = new Set(previous);
-      if (next.has(index)) next.delete(index);
-      else next.add(index);
-      return next;
-    });
+    const next = new Set(selectionRef.current);
+    if (next.has(index)) next.delete(index);
+    else next.add(index);
+    selectionRef.current = next;
+    setSelected(next);
   }
 
   async function mergeSelected() {
@@ -417,6 +416,7 @@ function BranchCompare({
         throw new Error("Sections were added to main, but the merge could not be logged.");
       }
       onMerged(ordered.length);
+      selectionRef.current = new Set();
       setSelected(new Set());
       recompute();
     } catch (mergeFailure) {
