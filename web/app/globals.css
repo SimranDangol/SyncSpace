@@ -2587,3 +2587,146 @@ body {
     display: none;
   }
 }
+
+/* ---------- Simplified layout: one calm column ---------- */
+
+.editor-layout {
+  grid-template-columns: minmax(0, 880px);
+  grid-template-areas:
+    "center"
+    "branches"
+    "rail"
+    "compare";
+  justify-content: center;
+  gap: 18px;
+  width: min(100% - 32px, 880px);
+}
+
+.editor-center {
+  order: 1;
+}
+
+.branch-studio {
+  order: 2;
+  padding: 20px;
+  border: 1px solid #e3e5f2;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgb(23 20 49 / 5%);
+}
+
+.branches-sidebar-title {
+  font-size: 18px;
+}
+
+.branch-create-row {
+  flex-direction: row;
+  align-items: stretch;
+}
+
+.branch-create-row input {
+  text-align: left;
+}
+
+.simple-panels {
+  grid-area: rail;
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
+.simple-panels .comments-panel,
+.simple-panels .version-history {
+  margin-top: 0;
+  padding: 20px;
+  border: 1px solid #e3e5f2;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgb(23 20 49 / 5%);
+}
+
+.floating-toolbar {
+  justify-content: flex-start;
+  margin-bottom: 10px;
+}
+
+.floating-toolbar .toolbar {
+  border: 1px solid #e3e5f2;
+  border-radius: 999px;
+  box-shadow: none;
+}
+
+.sync-lab-simple {
+  width: min(100% - 32px, 880px);
+  margin: 18px auto 0;
+  padding: 22px;
+  border: 1px solid #e3e5f2;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgb(23 20 49 / 5%);
+  color: var(--ink);
+}
+
+.sync-lab-simple-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.sync-lab-simple-head h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -.02em;
+}
+
+.sync-lab-simple-head p {
+  margin: 6px 0 0;
+  max-width: 56ch;
+  color: #6b6b8a;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.sync-lab-simple .sync-lab-controls {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 16px;
+}
+
+.sync-lab-simple .activity-log {
+  margin-top: 18px;
+  padding: 16px 0 0;
+  border-top: 1px solid #eef0f7;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.sync-lab-simple .demo-toggle {
+  border-radius: 999px;
+  border-color: var(--primary);
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.demo-notice {
+  width: min(100% - 32px, 880px);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+@media (max-width: 760px) {
+  .editor-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "center"
+      "branches"
+      "rail"
+      "compare";
+  }
+
+  .sync-lab-simple .sync-lab-controls {
+    grid-template-columns: 1fr;
+  }
+}

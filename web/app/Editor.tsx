@@ -415,11 +415,9 @@ function CollaborativeDocument({
     typeof navigator === "undefined" ? true : navigator.onLine,
   );
   const [artificialDelayMs, setArtificialDelayMs] = useState(0);
-  const [railTab, setRailTab] = useState<"comments" | "history">("comments");
   const [docRole, setDocRole] = useState<string | null>(null);
   const [ownerName, setOwnerName] = useState("the owner");
   const [newParagraph, setNewParagraph] = useState("");
-  const [paragraphCount, setParagraphCount] = useState(0);
   const connectionStatusRef = useRef(connectionStatus);
   const isSyncedRef = useRef(false);
   const hasOfflineEditsRef = useRef(hasRestoredOfflineEdits);
@@ -465,18 +463,6 @@ function CollaborativeDocument({
       cancelled = true;
     };
   }, [documentName, token]);
-
-  useEffect(() => {
-    if (!mainEditor) return;
-    const updateCount = () => {
-      setParagraphCount(mainEditor.getJSON().content?.length ?? 0);
-    };
-    updateCount();
-    mainEditor.on("update", updateCount);
-    return () => {
-      mainEditor.off("update", updateCount);
-    };
-  }, [mainEditor]);
 
   function addParagraph() {
     const text = newParagraph.trim();
@@ -683,8 +669,8 @@ function CollaborativeDocument({
               Switch user
             </button>
           )}
-          <button type="button" className="topbar-lab-button" onClick={scrollToSyncLab}>
-            Open Sync Lab
+          <button type="button" className="topbar-switch" onClick={scrollToSyncLab}>
+            Sync Lab
           </button>
         </div>
       </header>
@@ -783,83 +769,42 @@ function CollaborativeDocument({
           )}
         </section>
 
-        <aside className="side-rail" aria-label="Comments and history">
-          <div className="rail-tabs" role="tablist" aria-label="Comments and history">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={railTab === "comments"}
-              className={railTab === "comments" ? "is-active" : undefined}
-              onClick={() => setRailTab("comments")}
-            >
-              Comments
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={railTab === "history"}
-              className={railTab === "history" ? "is-active" : undefined}
-              onClick={() => setRailTab("history")}
-            >
-              History
-            </button>
-          </div>
-          {railTab === "comments" ? (
-            <Comments
-              token={token}
-              documentName={documentName}
-              mainEditor={mainEditor}
-              onSessionExpired={onSessionExpired}
-            />
-          ) : (
-            <>
-              <VersionHistory
-                token={token}
-                documentName={documentName}
-                readOnly={isReadOnly || isRecovering}
-                onSessionExpired={onSessionExpired}
-              />
-              <ActivityLog
-                token={token}
-                documentName={documentName}
-                onSessionExpired={onSessionExpired}
-              />
-            </>
-          )}
-        </aside>
+        <div className="simple-panels">
+          <Comments
+            token={token}
+            documentName={documentName}
+            mainEditor={mainEditor}
+            onSessionExpired={onSessionExpired}
+          />
+          <VersionHistory
+            token={token}
+            documentName={documentName}
+            readOnly={isReadOnly || isRecovering}
+            onSessionExpired={onSessionExpired}
+          />
+        </div>
       </div>
-        <section id="sync-lab" className="sync-lab-pro" aria-labelledby="sync-lab-title">
-          <div className="sync-lab-hero">
-            <h2 id="sync-lab-title">Pull the plug. Keep writing.</h2>
-            <p>
-              Disconnect a user, type on both sides, then reconnect. For the hard case, demote a
-              user while they are away: the server refuses their edits but saves a private copy.
-            </p>
-          </div>
-          <div className="sync-diagram" aria-hidden="true">
-            <span className="sync-node is-a">A</span>
-            <span className="sync-line" />
-            <span className="sync-server-box">
-              <strong>Sync server</strong>
-              <small>{paragraphCount} lines saved in Postgres</small>
+        <section id="sync-lab" className="sync-lab-simple" aria-labelledby="sync-lab-title">
+          <div className="sync-lab-simple-head">
+            <div>
+              <h2 id="sync-lab-title">Sync Lab</h2>
+              <p>
+                Break the connection on purpose, keep typing, then reconnect. Your edits merge
+                when you come back — nothing is lost.
+              </p>
+            </div>
+            <span className={`sync-lab-state${isConnected ? " is-connected" : isReconnecting ? " is-reconnecting" : ""}`}>
+              {isRecovering ? "Saving private copy…" : statusLabel}
             </span>
-            <span className="sync-line" />
-            <span className="sync-node is-b">B</span>
           </div>
-          <div className="sync-lab-light">
-            <div className="sync-lab-col">
-              <h3>Conditions</h3>
-              <button
-                className="demo-toggle"
-                type="button"
-                aria-expanded={showTwoEditorDemo}
-                onClick={() => setShowTwoEditorDemo((visible) => !visible)}
-              >
-                {showTwoEditorDemo ? "Close two-editor demo" : "Try two-editor demo"}
-              </button>
-              <span className={`sync-lab-state${isConnected ? " is-connected" : isReconnecting ? " is-reconnecting" : ""}`}>
-                {isRecovering ? "Saving private copy…" : statusLabel}
-              </span>
+          <button
+            className="demo-toggle"
+            type="button"
+            aria-expanded={showTwoEditorDemo}
+            onClick={() => setShowTwoEditorDemo((visible) => !visible)}
+          >
+            {showTwoEditorDemo ? "Close two-editor demo" : "Try two-editor demo"}
+          </button>
           <div className="sync-lab-controls">
             <div className="sync-lab-control sync-lab-browser-network">
               <span className="sync-lab-label">Browser network (DevTools)</span>
@@ -922,16 +867,12 @@ function CollaborativeDocument({
               </small>
             </div>
           </div>
-            </div>
-            <div className="sync-lab-col">
-              <ActivityLog
-                title="What the server saw"
-                token={token}
-                documentName={documentName}
-                onSessionExpired={onSessionExpired}
-              />
-            </div>
-          </div>
+          <ActivityLog
+            title="What the server saw"
+            token={token}
+            documentName={documentName}
+            onSessionExpired={onSessionExpired}
+          />
         </section>
         {recoveryNotice && (
           <section className="recovery-message" role="status">
