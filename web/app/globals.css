@@ -496,7 +496,7 @@ button {
 
 .sync-lab-controls {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -540,6 +540,18 @@ button {
 .sync-lab-persistence strong {
   color: #287a59;
   font-size: 13px;
+}
+
+.sync-lab-browser-network strong {
+  font-size: 13px;
+}
+
+.sync-lab-browser-network strong.is-online {
+  color: #287a59;
+}
+
+.sync-lab-browser-network strong.is-offline {
+  color: #b04737;
 }
 
 .sync-lab-buttons {
