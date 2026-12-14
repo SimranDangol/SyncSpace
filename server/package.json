@@ -11,7 +11,8 @@
     "db:migrate:dev": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
     "db:baseline:existing": "prisma migrate resolve --applied 0_init",
-    "db:seed": "prisma db seed"
+    "db:seed": "prisma db seed",
+    "test": "tsx --test tests/documentText.test.ts tests/aiAssistant.test.ts tests/rateLimit.test.ts tests/token.test.ts"
   },
   "dependencies": {
     "@hocuspocus/extension-database": "^4.10.0",

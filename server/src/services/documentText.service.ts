@@ -6,7 +6,14 @@ import * as Y from "yjs";
  * assistant) read exactly what editors see.
  */
 export function nodeText(node: Y.XmlElement | Y.XmlText | Y.XmlHook): string {
-  if (node instanceof Y.XmlText) return node.toString();
+  if (node instanceof Y.XmlText) {
+    // toString() would wrap formatted runs in tags like <bold>…</bold>;
+    // the delta carries the plain text directly.
+    const delta = node.toDelta() as { insert?: unknown }[];
+    return delta
+      .map((op) => (typeof op.insert === "string" ? op.insert : ""))
+      .join("");
+  }
   if (node instanceof Y.XmlElement) {
     const separator =
       node.nodeName === "bulletList" || node.nodeName === "orderedList" ? " " : "";

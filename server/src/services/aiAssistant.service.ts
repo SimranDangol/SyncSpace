@@ -24,7 +24,7 @@ async function readCurrentParagraphs(documentId: string): Promise<string[]> {
   }
 }
 
-function localSummary(paragraphs: string[]): string {
+export function localSummary(paragraphs: string[]): string {
   const sentences: string[] = [];
   let length = 0;
   for (const paragraph of paragraphs) {
@@ -38,7 +38,7 @@ function localSummary(paragraphs: string[]): string {
   return summary.length > 650 ? `${summary.slice(0, 650)}…` : summary;
 }
 
-function localSuggestions(paragraphs: string[]): AssistantSuggestion[] {
+export function localSuggestions(paragraphs: string[]): AssistantSuggestion[] {
   const suggestions: AssistantSuggestion[] = [];
   const seen = new Set<string>();
 

@@ -3489,3 +3489,25 @@ h3 {
   font-size: 12px;
   font-weight: 500;
 }
+
+/* Panel buttons: calm horizontal bar under the top bar (not floating) */
+.rail-buttons {
+  position: static;
+  top: auto;
+  right: auto;
+  transform: none;
+  flex-direction: row;
+  flex-wrap: wrap;
+  width: min(100% - 32px, 880px);
+  margin: 16px auto 0;
+}
+
+@media (max-width: 760px) {
+  .rail-buttons {
+    position: static;
+    right: auto;
+    bottom: auto;
+    transform: none;
+    justify-content: flex-start;
+  }
+}

@@ -25,10 +25,11 @@ import {
 import { asyncHandler } from "../middleware/asyncHandler.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { requireRole } from "../middleware/requireRole.js";
+import { documentApiRateLimit } from "../middleware/rateLimit.js";
 
 export const documentsRouter = Router();
 
-documentsRouter.use("/documents", requireAuth);
+documentsRouter.use("/documents", requireAuth, documentApiRateLimit);
 documentsRouter.get("/documents", asyncHandler(listDocuments));
 documentsRouter.post("/documents", asyncHandler(createDocument));
 documentsRouter.post(

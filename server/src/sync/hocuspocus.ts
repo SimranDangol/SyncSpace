@@ -7,7 +7,13 @@ import { fetchDocumentState, storeDocumentState, waitForPendingDocumentStores } 
 import { logger } from "../logger.js";
 import { verifyAccessToken } from "../auth/token.js";
 import { findDocumentRole, recordAuditEvent } from "../services/authorization.service.js";
-import { UnauthorizedError, ForbiddenError } from "../errors/AppError.js";
+import { AppError, UnauthorizedError, ForbiddenError } from "../errors/AppError.js";
+import {
+  authAttemptKey,
+  clearAuthFailures,
+  isAuthRateLimited,
+  recordAuthFailure,
+} from "../services/syncAuthRateLimit.js";
 
 type ClientConnection = ReturnType<Hocuspocus["handleConnection"]>;
 
@@ -21,18 +27,37 @@ export const hocuspocus = new Hocuspocus({
   quiet: true,
   async onAuthenticate({ token, documentName, connectionConfig }) {
     let userId: string | null = null;
+    const documentKey = authAttemptKey(null, documentName);
     try {
+      if (isAuthRateLimited(documentKey)) {
+        throw new AppError(
+          429,
+          "SYNC_AUTH_RATE_LIMITED",
+          "Too many failed connection attempts for this document. Try again in a minute.",
+        );
+      }
       if (!token) throw new UnauthorizedError();
       userId = verifyAccessToken(token);
+      if (isAuthRateLimited(authAttemptKey(userId, documentName))) {
+        throw new AppError(
+          429,
+          "SYNC_AUTH_RATE_LIMITED",
+          "Too many failed connection attempts. Try again in a minute.",
+        );
+      }
       const role = await findDocumentRole(documentName, userId);
       if (!role) {
         throw new ForbiddenError("Document membership is required", "DOCUMENT_ACCESS_DENIED");
       }
 
       connectionConfig.readOnly = role === "VIEWER" || role === "COMMENTER";
+      clearAuthFailures(documentKey);
+      clearAuthFailures(authAttemptKey(userId, documentName));
       await recordAuditEvent(documentName, userId, "sync_connection_authenticated");
       return { userId, role };
     } catch (error) {
+      recordAuthFailure(documentKey);
+      if (userId) recordAuthFailure(authAttemptKey(userId, documentName));
       await recordAuditEvent(documentName, userId, "sync_connection_rejected");
       logger.info("Rejected collaboration connection", {
         documentName,

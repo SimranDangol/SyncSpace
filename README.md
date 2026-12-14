@@ -79,8 +79,11 @@ pnpm build
 Run from `server/`:
 
 ```sh
+pnpm test
 pnpm typecheck
 ```
+
+Server tests cover Yjs text extraction and sentence splitting, the assistant's local analysis rules, rate-limit keys/windows, and access-token verification. See [docs/DESIGN.md](docs/DESIGN.md) for how permissions, offline recovery, branching, and history work — and where the design breaks.
 
 ### Load probe (honest numbers)
 
