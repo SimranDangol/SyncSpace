@@ -436,6 +436,7 @@ export default function AuthGate() {
                   )}
                 </button>
               </span>
+              <small>Use at least 12 characters.</small>
             </label>
             <button className="auth-submit" type="submit" disabled={busy}>
               {busy ? "Please wait…" : "Sign in"}
