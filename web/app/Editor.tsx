@@ -2,7 +2,7 @@
 
 import { Collaboration } from "@tiptap/extension-collaboration";
 import CollaborationCaret from "@tiptap/extension-collaboration-caret";
-import { EditorContent, useEditor } from "@tiptap/react";
+import { EditorContent, useEditor, type Editor as TiptapEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import {
   HocuspocusProvider,
@@ -26,6 +26,7 @@ import {
   setPendingOfflineEdits,
 } from "./offlineEditMarker.mjs";
 import { createSafeTextSelection } from "./safeSelection";
+import { linkYDocuments } from "./mirrorYDocuments.mjs";
 
 const DOCUMENT_NAME = "syncspace-demo";
 const MANUAL_DISCONNECT_KEY = "syncspace:manual-disconnect:syncspace-demo";
@@ -350,6 +351,7 @@ function CollaborativeDocument({
   recoveryCopyText: string;
   onDownloadPrivateCopy: () => void;
 }) {
+  const [showTwoEditorDemo, setShowTwoEditorDemo] = useState(false);
   const [provider, setProvider] = useState<HocuspocusProvider | null>(null);
   const providerRef = useRef<HocuspocusProvider | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<WebSocketStatus>(() =>
@@ -543,34 +545,54 @@ function CollaborativeDocument({
         </div>
       </header>
 
-      <section className="document-shell" aria-labelledby="document-title">
+      <section
+        className={`document-shell${showTwoEditorDemo ? " is-two-editor-demo" : ""}`}
+        aria-labelledby="document-title"
+      >
         <div className="document-heading">
           <p className="eyebrow">SHARED DEMO ROOM</p>
           <h1 id="document-title">Untitled document</h1>
           <p className="document-hint">
             Open this page in another tab to try live collaboration.
           </p>
+          <button
+            className="demo-toggle"
+            type="button"
+            aria-expanded={showTwoEditorDemo}
+            onClick={() => setShowTwoEditorDemo((visible) => !visible)}
+          >
+            {showTwoEditorDemo ? "Close two-editor demo" : "Try two-editor demo"}
+          </button>
         </div>
 
-        <div className="editor-card">
-          {provider ? (
-            <CollaborativeEditor
+        <div className={showTwoEditorDemo ? "editor-pair" : undefined}>
+          <div className="editor-card">
+            {showTwoEditorDemo && <div className="editor-pane-heading">Editor 1 · Shared document</div>}
+            {provider ? (
+              <CollaborativeEditor
+                document={document}
+                provider={provider}
+                user={guest}
+                readOnly={isReadOnly || isRecovering}
+              />
+            ) : (
+              <p className="loading-message editor-paper">Connecting your document…</p>
+            )}
+            <footer className="editor-footer">
+              <span>Room: {DOCUMENT_NAME}</span>
+              <span>
+                {localPersistenceAvailable ? "Saved in this browser" : "Local storage unavailable"}
+                {" · "}
+                {isSynced ? "All changes synced" : "Waiting for server sync"}
+              </span>
+            </footer>
+          </div>
+          {showTwoEditorDemo && (
+            <LocalDemoEditor
               document={document}
-              provider={provider}
-              user={guest}
               readOnly={isReadOnly || isRecovering}
             />
-          ) : (
-            <p className="loading-message editor-paper">Connecting your document…</p>
           )}
-          <footer className="editor-footer">
-            <span>Room: {DOCUMENT_NAME}</span>
-            <span>
-              {localPersistenceAvailable ? "Saved in this browser" : "Local storage unavailable"}
-              {" · "}
-              {isSynced ? "All changes synced" : "Waiting for server sync"}
-            </span>
-          </footer>
         </div>
         <section className="sync-lab" aria-labelledby="sync-lab-title">
           <div className="sync-lab-heading">
@@ -665,6 +687,54 @@ function CollaborativeDocument({
   );
 }
 
+function LocalDemoEditor({ document, readOnly }: { document: Y.Doc; readOnly: boolean }) {
+  const [mirrorDocument] = useState(() => new Y.Doc());
+
+  useEffect(() => {
+    const unlink = linkYDocuments(document, mirrorDocument);
+    return unlink;
+  }, [document, mirrorDocument]);
+
+  const editor = useEditor({
+    immediatelyRender: false,
+    editable: false,
+    extensions: [
+      StarterKit.configure({ undoRedo: false }),
+      Collaboration.configure({ document: mirrorDocument }),
+    ],
+    editorProps: {
+      createSelectionBetween: (_view, anchor, head) =>
+        createSafeTextSelection(anchor, head),
+      attributes: {
+        class: "sync-editor",
+        "aria-label": "Second collaborative demo editor",
+      },
+    },
+  });
+
+  useEffect(() => {
+    editor?.setEditable(!readOnly);
+  }, [editor, readOnly]);
+
+  return (
+    <div className="editor-card">
+      <div className="editor-pane-heading">Editor 2 · Local demo peer</div>
+      <FormattingToolbar editor={editor} />
+      <div className="editor-paper">
+        {editor ? (
+          <EditorContent editor={editor} />
+        ) : (
+          <p className="loading-message">Preparing the second editor…</p>
+        )}
+      </div>
+      <footer className="editor-footer">
+        <span>Same shared document</span>
+        <span>Changes merge through Yjs and sync to the server</span>
+      </footer>
+    </div>
+  );
+}
+
 function CollaborativeEditor({
   document,
   provider,
@@ -700,39 +770,7 @@ function CollaborativeEditor({
 
   return (
     <>
-      <div className="toolbar" role="toolbar" aria-label="Text formatting">
-        <button
-          type="button"
-          className="toolbar-button"
-          aria-label="Bold"
-          aria-pressed={editor?.isActive("bold") ?? false}
-          disabled={!editor}
-          onClick={() => editor?.chain().focus().toggleBold().run()}
-        >
-          <strong>B</strong>
-        </button>
-        <button
-          type="button"
-          className="toolbar-button italic-button"
-          aria-label="Italic"
-          aria-pressed={editor?.isActive("italic") ?? false}
-          disabled={!editor}
-          onClick={() => editor?.chain().focus().toggleItalic().run()}
-        >
-          <em>I</em>
-        </button>
-        <span className="toolbar-divider" aria-hidden="true" />
-        <button
-          type="button"
-          className="toolbar-button"
-          aria-label="Bullet list"
-          aria-pressed={editor?.isActive("bulletList") ?? false}
-          disabled={!editor}
-          onClick={() => editor?.chain().focus().toggleBulletList().run()}
-        >
-          ••
-        </button>
-      </div>
+      <FormattingToolbar editor={editor} />
       <div className="editor-paper">
         {editor ? (
           <EditorContent editor={editor} />
@@ -741,5 +779,43 @@ function CollaborativeEditor({
         )}
       </div>
     </>
+  );
+}
+
+function FormattingToolbar({ editor }: { editor: TiptapEditor | null }) {
+  return (
+    <div className="toolbar" role="toolbar" aria-label="Text formatting">
+      <button
+        type="button"
+        className="toolbar-button"
+        aria-label="Bold"
+        aria-pressed={editor?.isActive("bold") ?? false}
+        disabled={!editor}
+        onClick={() => editor?.chain().focus().toggleBold().run()}
+      >
+        <strong>B</strong>
+      </button>
+      <button
+        type="button"
+        className="toolbar-button italic-button"
+        aria-label="Italic"
+        aria-pressed={editor?.isActive("italic") ?? false}
+        disabled={!editor}
+        onClick={() => editor?.chain().focus().toggleItalic().run()}
+      >
+        <em>I</em>
+      </button>
+      <span className="toolbar-divider" aria-hidden="true" />
+      <button
+        type="button"
+        className="toolbar-button"
+        aria-label="Bullet list"
+        aria-pressed={editor?.isActive("bulletList") ?? false}
+        disabled={!editor}
+        onClick={() => editor?.chain().focus().toggleBulletList().run()}
+      >
+        ••
+      </button>
+    </div>
   );
 }
