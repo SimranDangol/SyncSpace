@@ -3490,6 +3490,76 @@ h3 {
   font-weight: 500;
 }
 
+/* Panel buttons as a full-width bottom toolbar bar; paper fills the screen */
+.rail-buttons {
+  position: static;
+  transform: none;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: 100%;
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px solid #e3e5f2;
+  background: #fff;
+}
+
+.rail-buttons button {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 8px 14px;
+}
+
+.rail-buttons button:hover {
+  border-color: transparent;
+  background: #eef6f4;
+  color: var(--primary);
+}
+
+.rail-buttons button.is-active {
+  border-color: transparent;
+  background: var(--primary);
+  color: #fff;
+}
+
+.main-paper {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100svh - 195px);
+}
+
+.main-paper .editor-paper-wrap {
+  flex: 1 1 auto;
+}
+
+.main-paper .editor-paper {
+  display: flex;
+  flex: 1 1 auto;
+}
+
+.main-paper .editor-paper > div {
+  display: flex;
+  flex: 1 1 auto;
+}
+
+.main-paper .sync-editor {
+  flex: 1 1 auto;
+}
+
+@media (max-width: 760px) {
+  .rail-buttons {
+    position: static;
+    right: auto;
+    bottom: auto;
+    transform: none;
+  }
+
+  .main-paper {
+    min-height: calc(100svh - 215px);
+  }
+}
+
 /* Panel buttons: calm horizontal bar under the top bar (not floating) */
 .rail-buttons {
   position: static;
