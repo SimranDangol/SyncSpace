@@ -61,13 +61,11 @@ function formatClock(value: string): string {
  */
 export default function Workspace({
   token,
-  currentUserName,
   onOpenDocument,
   onSignOut,
   onSessionExpired,
 }: {
   token: string;
-  currentUserName: string;
   onOpenDocument: (document: { id: string; title: string }) => void;
   onSignOut: () => void;
   onSessionExpired: () => void;
@@ -263,7 +261,7 @@ export default function Workspace({
                 <th scope="col">Name</th>
                 <th scope="col">Owner</th>
                 <th scope="col">Your role</th>
-                <th scope="col">Edited</th>
+                <th scope="col">Created</th>
               </tr>
             </thead>
             <tbody>
@@ -313,7 +311,6 @@ export default function Workspace({
             ))}
           </ol>
         )}
-        <p className="workspace-signed-as">Signed in as {currentUserName}</p>
       </section>
     </div>
   );

@@ -310,7 +310,6 @@ export default function AuthGate() {
       return (
         <Workspace
           token={accessToken}
-          currentUserName={user.displayName}
           onOpenDocument={openDocument}
           onSignOut={signOut}
           onSessionExpired={expireSession}
