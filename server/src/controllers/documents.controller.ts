@@ -19,6 +19,10 @@ const mergeBranchSchema = z.strictObject({
   conflictSections: z.array(z.number().int().nonnegative()).max(500).optional(),
 });
 
+function isPrismaUniqueViolation(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
+}
+
 async function closeDocumentAndBranchConnections(documentId: string): Promise<void> {
   const branches = await prisma.documentBranch.findMany({
     where: { documentId },
@@ -110,33 +114,44 @@ export async function createDocumentBranch(req: Request, res: Response): Promise
 
   const branchId = randomUUID();
   const branchDocumentName = `${documentId}:branch:${branchId}`;
-  const branch = await prisma.$transaction(async (transaction) => {
-    const createdBranch = await transaction.documentBranch.create({
-      data: {
-        id: branchId,
-        documentId,
-        name: input.data.name,
-        documentName: branchDocumentName,
-        snapshot: source.state,
-        baseContent: input.data.content ?? [],
-        createdBy: req.auth!.userId,
-      },
+  let branch;
+  try {
+    branch = await prisma.$transaction(async (transaction) => {
+      const createdBranch = await transaction.documentBranch.create({
+        data: {
+          id: branchId,
+          documentId,
+          name: input.data.name,
+          documentName: branchDocumentName,
+          snapshot: source.state,
+          baseContent: input.data.content ?? [],
+          createdBy: req.auth!.userId,
+        },
+      });
+      await transaction.collaborativeDocument.create({
+        data: {
+          documentName: branchDocumentName,
+          state: source.state,
+        },
+      });
+      await transaction.auditLog.create({
+        data: {
+          documentId,
+          userId: req.auth!.userId,
+          event: "document_branch_created",
+        },
+      });
+      return createdBranch;
     });
-    await transaction.collaborativeDocument.create({
-      data: {
-        documentName: branchDocumentName,
-        state: source.state,
-      },
-    });
-    await transaction.auditLog.create({
-      data: {
-        documentId,
-        userId: req.auth!.userId,
-        event: "document_branch_created",
-      },
-    });
-    return createdBranch;
-  });
+  } catch (error) {
+    if (isPrismaUniqueViolation(error)) {
+      throw new ConflictError(
+        "A branch with that name already exists",
+        "BRANCH_NAME_TAKEN",
+      );
+    }
+    throw error;
+  }
 
   res.status(201).json({
     branch: {
