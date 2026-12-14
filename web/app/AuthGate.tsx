@@ -99,7 +99,7 @@ export default function AuthGate() {
   const [showPassword, setShowPassword] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [busy, setBusy] = useState(false);
-  const [demoBusy, setDemoBusy] = useState<DemoUsername | "lab" | null>(null);
+  const [demoBusy, setDemoBusy] = useState<DemoUsername | null>(null);
   const [view, setView] = useState<"workspace" | "editor">("workspace");
   const [selectedDocument, setSelectedDocument] = useState({
     id: "syncspace-demo",
@@ -214,11 +214,8 @@ export default function AuthGate() {
     }
   }
 
-  async function signInAsDemo(
-    username: DemoUsername,
-    source: DemoUsername | "lab" = username,
-  ) {
-    setDemoBusy(source);
+  async function signInAsDemo(username: DemoUsername) {
+    setDemoBusy(username);
     setError("");
     setNotice("");
 
@@ -389,15 +386,6 @@ export default function AuthGate() {
               </div>
             ))}
           </div>
-
-          <button
-            type="button"
-            className="primary-pill login-lab-cta"
-            disabled={demoBusy !== null}
-            onClick={() => void signInAsDemo("editor", "lab")}
-          >
-            {demoBusy === "lab" ? "Please wait…" : "Break the network in the Sync Lab"}
-          </button>
 
           <div className="auth-divider"><span>or continue with email</span></div>
           <a className="auth-google" href={`${API_URL}/auth/google`}>
