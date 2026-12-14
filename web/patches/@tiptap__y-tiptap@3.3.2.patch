@@ -1,0 +1,93 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 217d24d7cfa7c7e5727bc95eb5e7c27cd3523caf..bb041d884507d0522177a3675f8a1a57a135d813 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -1566,7 +1566,10 @@ var ProsemirrorBinding = class {
+ 			if (sel) {
+ 				const clampedAnchor = lib0_math.min(lib0_math.max(sel.anchor, 0), tr.doc.content.size);
+ 				const clampedHead = lib0_math.min(lib0_math.max(sel.head, 0), tr.doc.content.size);
+-				tr.setSelection(prosemirror_state.TextSelection.create(tr.doc, clampedAnchor, clampedHead));
++				const $anchor = tr.doc.resolve(clampedAnchor);
++				const $head = tr.doc.resolve(clampedHead);
++				const selection = $anchor.parent.inlineContent && $head.parent.inlineContent ? prosemirror_state.TextSelection.create(tr.doc, clampedAnchor, clampedHead) : prosemirror_state.Selection.near($anchor, clampedHead >= clampedAnchor ? 1 : -1);
++				tr.setSelection(selection);
+ 			}
+ 			this.view.dispatch(tr.setMeta(ySyncPluginKey, {
+ 				isChangeOrigin: true,
+diff --git a/dist/index.js b/dist/index.js
+index ca14b7aeed222ffacf3ac4a176db7e042c1123c4..4c2f434e688b79b05c4c4c359c64a3fcc5ecf5c9 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -587,7 +587,12 @@ const restoreRelativeSelection = (tr, relSel, binding, oldDoc) => {
+ 			}
+ 			if (anchor === null) anchor = head;
+ 			if (head === null) head = anchor;
+-			if (anchor !== null && head !== null) tr.setSelection(TextSelection.between(tr.doc.resolve(anchor), tr.doc.resolve(head)));
++			if (anchor !== null && head !== null) {
++				const $anchor = tr.doc.resolve(anchor);
++				const $head = tr.doc.resolve(head);
++				const selection = $anchor.parent.inlineContent && $head.parent.inlineContent ? TextSelection.between($anchor, $head) : Selection.near($anchor, head >= anchor ? 1 : -1);
++				tr.setSelection(selection);
++			}
+ 		}
+ 	}
+ };
+@@ -1534,7 +1539,10 @@ var ProsemirrorBinding = class {
+ 			if (sel) {
+ 				const clampedAnchor = math.min(math.max(sel.anchor, 0), tr.doc.content.size);
+ 				const clampedHead = math.min(math.max(sel.head, 0), tr.doc.content.size);
+-				tr.setSelection(TextSelection.create(tr.doc, clampedAnchor, clampedHead));
++				const $anchor = tr.doc.resolve(clampedAnchor);
++				const $head = tr.doc.resolve(clampedHead);
++				const selection = $anchor.parent.inlineContent && $head.parent.inlineContent ? TextSelection.create(tr.doc, clampedAnchor, clampedHead) : Selection.near($anchor, clampedHead >= clampedAnchor ? 1 : -1);
++				tr.setSelection(selection);
+ 			}
+ 			this.view.dispatch(tr.setMeta(ySyncPluginKey, {
+ 				isChangeOrigin: true,
+diff --git a/src/lib/utils/binding/ProsemirrorBinding.ts b/src/lib/utils/binding/ProsemirrorBinding.ts
+index 8012df48f7f7f4188aa1ab3bed8637fa85b02df4..f322cc8fac006b120431862bbf8961a0e243b37d 100644
+--- a/src/lib/utils/binding/ProsemirrorBinding.ts
++++ b/src/lib/utils/binding/ProsemirrorBinding.ts
+@@ -7,7 +7,7 @@ import type { EditorView } from 'prosemirror-view'
+ import type { ComputeYChange } from '../../../types/YChange.js'
+ import { createMutex } from 'lib0/mutex'
+ import * as PModel from 'prosemirror-model'
+-import { TextSelection } from 'prosemirror-state'
++import { Selection, TextSelection } from 'prosemirror-state'
+ import * as math from 'lib0/math'
+ import * as error from 'lib0/error'
+ import { ySyncPluginKey } from '../../plugins/keys.js'
+@@ -253,7 +253,13 @@ export class ProsemirrorBinding {
+         const clampedAnchor = math.min(math.max(sel.anchor, 0), tr.doc.content.size)
+         const clampedHead = math.min(math.max(sel.head, 0), tr.doc.content.size)
+ 
+-        tr.setSelection(TextSelection.create(tr.doc, clampedAnchor, clampedHead))
++        const $anchor = tr.doc.resolve(clampedAnchor)
++        const $head = tr.doc.resolve(clampedHead)
++        const selection =
++          $anchor.parent.inlineContent && $head.parent.inlineContent
++            ? TextSelection.create(tr.doc, clampedAnchor, clampedHead)
++            : Selection.near($anchor, clampedHead >= clampedAnchor ? 1 : -1)
++        tr.setSelection(selection)
+       }
+ 
+       this.view.dispatch(tr.setMeta(ySyncPluginKey, { isChangeOrigin: true, binding: this }))
+diff --git a/src/lib/utils/positions/restoreRelativeSelection.ts b/src/lib/utils/positions/restoreRelativeSelection.ts
+index 0aa778e05bcf14bda81ae16859818fd17c8dd52f..bf7458f95d7e3582096ec1fd0a64b56071a0c2a3 100644
+--- a/src/lib/utils/positions/restoreRelativeSelection.ts
++++ b/src/lib/utils/positions/restoreRelativeSelection.ts
+@@ -86,7 +86,13 @@ export const restoreRelativeSelection = (
+         head = anchor
+       }
+       if (anchor !== null && head !== null) {
+-        tr.setSelection(TextSelection.between(tr.doc.resolve(anchor), tr.doc.resolve(head)))
++        const $anchor = tr.doc.resolve(anchor)
++        const $head = tr.doc.resolve(head)
++        const selection =
++          $anchor.parent.inlineContent && $head.parent.inlineContent
++            ? TextSelection.between($anchor, $head)
++            : Selection.near($anchor, head >= anchor ? 1 : -1)
++        tr.setSelection(selection)
+       }
+     }
+   }
