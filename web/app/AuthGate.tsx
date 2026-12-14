@@ -424,7 +424,16 @@ export default function AuthGate() {
                   type="button"
                   onClick={() => setShowPassword((visible) => !visible)}
                 >
-                  {showPassword ? "Hide" : "Show"}
+                  {showPassword ? (
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none">
+                      <path d="M3 3l18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M9.9 5.2A10.8 10.8 0 0 1 12 5c5 0 8.5 4.2 9.5 6.4a1.4 1.4 0 0 1 0 1.2 12.8 12.8 0 0 1-3.1 4M6.2 6.2a13 13 0 0 0-3.7 5.2 1.4 1.4 0 0 0 0 1.2A10.8 10.8 0 0 0 12 19c.8 0 1.5-.1 2.2-.3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  ) : (
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none">
+                      <path d="M2.5 12s3.4-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.4-6.5-9.5-6.5S2.5 12 2.5 12Z" stroke="currentColor" strokeWidth="1.7" />
+                      <circle cx="12" cy="12" r="2.7" stroke="currentColor" strokeWidth="1.7" />
+                    </svg>
+                  )}
                 </button>
               </span>
             </label>
