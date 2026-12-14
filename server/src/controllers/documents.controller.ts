@@ -209,6 +209,9 @@ export async function createDocumentBranch(req: Request, res: Response): Promise
       documentId: branch.documentId,
       name: branch.name,
       documentName: branch.documentName,
+      baseContent: Array.isArray(branch.baseContent)
+        ? branch.baseContent.filter((entry): entry is string => typeof entry === "string")
+        : [],
       createdBy: branch.createdBy,
       createdAt: branch.createdAt,
     },

@@ -27,3 +27,9 @@ export function compareParagraphs(
   branch: string[],
 ): ParagraphComparison[];
 export function defaultMergeSelection(rows: ParagraphComparison[]): number[];
+export function nextMergeSelection(
+  previous: Set<number>,
+  previousStatuses: Map<number, ParagraphStatus>,
+  rows: ParagraphComparison[],
+  isInitial?: boolean,
+): { selected: Set<number>; statuses: Map<number, ParagraphStatus> };

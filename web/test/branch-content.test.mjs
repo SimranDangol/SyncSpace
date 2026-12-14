@@ -4,6 +4,7 @@ import {
   PARAGRAPH_STATUS,
   compareParagraphs,
   defaultMergeSelection,
+  nextMergeSelection,
   nodeText,
   paragraphsFromDocJson,
 } from "../app/branchContent.mjs";
@@ -42,4 +43,61 @@ test("a paragraph already present in main is not offered again", () => {
   const rows = compareParagraphs(["Intro"], ["Intro updated"], ["Intro updated"]);
   assert.equal(rows[0]?.status, PARAGRAPH_STATUS.ALREADY_MERGED);
   assert.deepEqual(defaultMergeSelection(rows), []);
+});
+
+test("initial selection checks branch changes but never conflicts", () => {
+  const rows = compareParagraphs(
+    ["Intro", "Budget", "Risks"],
+    ["Intro", "Budget raised", "Risks"],
+    ["Intro", "Budget lowered", "Risks", "Appendix"],
+  );
+
+  const { selected } = nextMergeSelection(new Set(), new Map(), rows, true);
+
+  assert.deepEqual([...selected], [3]);
+});
+
+test("a newly changed paragraph is auto-selected exactly once", () => {
+  const initialRows = compareParagraphs(["Intro"], ["Intro"], ["Intro"]);
+  const initial = nextMergeSelection(new Set(), new Map(), initialRows, true);
+
+  const editedRows = compareParagraphs(["Intro"], ["Intro"], ["Intro", "New idea"]);
+  const next = nextMergeSelection(
+    initial.selected,
+    initial.statuses,
+    editedRows,
+  );
+
+  assert.deepEqual([...next.selected], [1]);
+
+  const repeated = nextMergeSelection(
+    next.selected,
+    next.statuses,
+    compareParagraphs(["Intro"], ["Intro"], ["Intro", "New idea"]),
+  );
+  assert.deepEqual([...repeated.selected], [1]);
+});
+
+test("a changed paragraph the user deselected is not re-selected", () => {
+  const rows = compareParagraphs(["Intro"], ["Intro"], ["Intro", "New idea"]);
+  const initial = nextMergeSelection(new Set(), new Map(), rows, true);
+  const deselected = new Set([...initial.selected].filter((index) => index !== 1));
+
+  const next = nextMergeSelection(deselected, initial.statuses, rows);
+
+  assert.deepEqual([...next.selected], []);
+});
+
+test("a new conflict is never auto-selected", () => {
+  const initialRows = compareParagraphs(["Intro"], ["Intro"], ["Intro", "Branch idea"]);
+  const initial = nextMergeSelection(new Set(), new Map(), initialRows, true);
+
+  const conflictRows = compareParagraphs(
+    ["Intro"],
+    ["Intro", "Main idea"],
+    ["Intro", "Branch idea"],
+  );
+  const next = nextMergeSelection(initial.selected, initial.statuses, conflictRows);
+
+  assert.deepEqual([...next.selected], []);
 });

@@ -72,3 +72,47 @@ export function defaultMergeSelection(rows) {
     .filter((row) => row.status === PARAGRAPH_STATUS.BRANCH_CHANGED)
     .map((row) => row.index);
 }
+
+/**
+ * Compute the next merge selection when comparison rows change.
+ *
+ * Newly changed paragraphs are selected automatically, changed paragraphs the
+ * user deselected stay deselected, and conflicted, unchanged, or already-merged
+ * rows are never selected automatically.
+ */
+export function nextMergeSelection(previous, previousStatuses, rows, isInitial = false) {
+  if (isInitial) {
+    return {
+      selected: new Set(defaultMergeSelection(rows)),
+      statuses: new Map(rows.map((row) => [row.index, row.status])),
+    };
+  }
+
+  const selected = new Set(previous);
+  for (const row of rows) {
+    const wasStatus = previousStatuses.get(row.index);
+    if (
+      row.status === PARAGRAPH_STATUS.BRANCH_CHANGED &&
+      wasStatus !== PARAGRAPH_STATUS.BRANCH_CHANGED
+    ) {
+      selected.add(row.index);
+    }
+    if (
+      row.status === PARAGRAPH_STATUS.UNCHANGED ||
+      row.status === PARAGRAPH_STATUS.ALREADY_MERGED
+    ) {
+      selected.delete(row.index);
+    }
+    if (
+      row.status === PARAGRAPH_STATUS.CONFLICT &&
+      wasStatus !== PARAGRAPH_STATUS.CONFLICT
+    ) {
+      selected.delete(row.index);
+    }
+  }
+
+  return {
+    selected,
+    statuses: new Map(rows.map((row) => [row.index, row.status])),
+  };
+}

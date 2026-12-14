@@ -15,9 +15,10 @@ import * as Y from "yjs";
 import {
   PARAGRAPH_STATUS,
   compareParagraphs,
-  defaultMergeSelection,
+  nextMergeSelection,
   paragraphsFromDocJson,
   type ParagraphComparison,
+  type ParagraphStatus,
 } from "./branchContent.mjs";
 
 const API_URL =
@@ -275,7 +276,8 @@ function BranchCompare({
   const [mergeError, setMergeError] = useState("");
   const [merging, setMerging] = useState(false);
   const initializedSelection = useRef(false);
-  const previousStatusRef = useRef<Map<number, string>>(new Map());
+  const previousStatusRef = useRef<Map<number, ParagraphStatus>>(new Map());
+  const selectionRef = useRef<Set<number>>(new Set());
 
   useEffect(() => {
     const persistence = new IndexeddbPersistence(branch.documentName, document);
@@ -343,34 +345,17 @@ function BranchCompare({
     const nextRows = compareParagraphs(branch.baseContent ?? [], main, branchParagraphs);
     setMainParagraphs(main);
     setRows(nextRows);
-    setSelected((previous) => {
-      if (!initializedSelection.current) {
-        initializedSelection.current = true;
-        previousStatusRef.current = new Map(
-          nextRows.map((row) => [row.index, row.status]),
-        );
-        return new Set(defaultMergeSelection(nextRows));
-      }
 
-      const next = new Set(previous);
-      for (const row of nextRows) {
-        const wasStatus = previousStatusRef.current.get(row.index);
-        if (row.status === PARAGRAPH_STATUS.BRANCH_CHANGED && wasStatus !== PARAGRAPH_STATUS.BRANCH_CHANGED) {
-          next.add(row.index);
-        }
-        if (
-          row.status === PARAGRAPH_STATUS.UNCHANGED ||
-          row.status === PARAGRAPH_STATUS.ALREADY_MERGED
-        ) {
-          next.delete(row.index);
-        }
-        if (row.status === PARAGRAPH_STATUS.CONFLICT && wasStatus !== PARAGRAPH_STATUS.CONFLICT) {
-          next.delete(row.index);
-        }
-      }
-      previousStatusRef.current = new Map(nextRows.map((row) => [row.index, row.status]));
-      return next;
-    });
+    const { selected, statuses } = nextMergeSelection(
+      selectionRef.current,
+      previousStatusRef.current,
+      nextRows,
+      !initializedSelection.current,
+    );
+    initializedSelection.current = true;
+    previousStatusRef.current = statuses;
+    selectionRef.current = selected;
+    setSelected(selected);
   }, [branch.baseContent, editor, mainEditor]);
 
   useEffect(() => {
