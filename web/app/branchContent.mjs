@@ -88,7 +88,9 @@ export function nextMergeSelection(previous, previousStatuses, rows, isInitial =
     };
   }
 
-  const selected = new Set(previous);
+  const selected = new Set(
+    [...previous].filter((index) => rows.some((row) => row.index === index)),
+  );
   for (const row of rows) {
     const wasStatus = previousStatuses.get(row.index);
     if (

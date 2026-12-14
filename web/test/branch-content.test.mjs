@@ -101,3 +101,18 @@ test("a new conflict is never auto-selected", () => {
 
   assert.deepEqual([...next.selected], []);
 });
+
+test("selection drops rows removed from the branch", () => {
+  const rows = compareParagraphs(
+    ["Intro", "Budget"],
+    ["Intro", "Budget"],
+    ["Intro", "Branch idea", "Extra"],
+  );
+  const initial = nextMergeSelection(new Set(), new Map(), rows, true);
+  assert.deepEqual([...initial.selected], [1, 2]);
+
+  const shorterRows = compareParagraphs(["Intro", "Budget"], ["Intro", "Budget"], ["Intro"]);
+  const next = nextMergeSelection(initial.selected, initial.statuses, shorterRows);
+
+  assert.deepEqual([...next.selected], []);
+});
