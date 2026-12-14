@@ -3033,6 +3033,18 @@ h3 {
   }
 }
 
+.new-document-form input:focus-visible {
+  border-color: var(--primary);
+  outline: 2px solid rgb(15 118 110 / 18%);
+  outline-offset: 0;
+}
+
+.new-document-form button:disabled {
+  background: #cfe3de;
+  color: #5f7a74;
+  opacity: 1;
+}
+
 @media (max-width: 480px) {
   .documents-table th:nth-child(4),
   .documents-table td:nth-child(4) {
