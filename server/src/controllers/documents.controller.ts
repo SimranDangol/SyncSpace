@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Request, Response } from "express";
 import { z } from "zod";
+import * as Y from "yjs";
 import { prisma } from "../lib/prisma.js";
 import { BadRequestError, ConflictError, UnauthorizedError } from "../errors/AppError.js";
 import { hocuspocus } from "../sync/hocuspocus.js";
@@ -12,6 +13,7 @@ const createDocumentSchema = z.strictObject({
 const createBranchSchema = z.strictObject({
   name: z.string().trim().min(1).max(80),
   content: z.array(z.string().max(4000)).max(500).optional(),
+  state: z.string().max(8_000_000).optional(),
 });
 
 const mergeBranchSchema = z.strictObject({
@@ -21,6 +23,41 @@ const mergeBranchSchema = z.strictObject({
 
 function isPrismaUniqueViolation(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
+}
+
+function decodeClientState(value: string | undefined): Uint8Array | null {
+  if (!value || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) return null;
+  try {
+    const buffer = Buffer.from(value, "base64");
+    if (buffer.length === 0) return null;
+    const check = new Y.Doc();
+    Y.applyUpdate(check, buffer);
+    check.destroy();
+    return new Uint8Array(buffer);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Reads the live in-memory Yjs state so a new branch copies exactly what
+ * connected clients see, not a lagging database snapshot.
+ */
+async function readLiveDocumentState(documentName: string): Promise<Uint8Array | null> {
+  try {
+    const connection = await hocuspocus.openDirectConnection(documentName);
+    try {
+      let state: Uint8Array | null = null;
+      await connection.transact((document) => {
+        state = Y.encodeStateAsUpdate(document);
+      });
+      return state;
+    } finally {
+      await connection.disconnect();
+    }
+  } catch {
+    return null;
+  }
 }
 
 async function closeDocumentAndBranchConnections(documentId: string): Promise<void> {
@@ -105,12 +142,25 @@ export async function createDocumentBranch(req: Request, res: Response): Promise
     where: { documentName: documentId },
     select: { state: true },
   });
-  if (!source) {
+  const clientState = decodeClientState(input.data.state);
+  if (!source && !clientState) {
     throw new ConflictError(
       "Open and sync the document before creating a branch",
       "DOCUMENT_STATE_NOT_READY",
     );
   }
+  const sourceState =
+    clientState ??
+    (await readLiveDocumentState(documentId)) ??
+    source?.state ??
+    null;
+  if (!sourceState) {
+    throw new ConflictError(
+      "Open and sync the document before creating a branch",
+      "DOCUMENT_STATE_NOT_READY",
+    );
+  }
+  const sourceBuffer = Buffer.from(sourceState);
 
   const branchId = randomUUID();
   const branchDocumentName = `${documentId}:branch:${branchId}`;
@@ -123,7 +173,7 @@ export async function createDocumentBranch(req: Request, res: Response): Promise
           documentId,
           name: input.data.name,
           documentName: branchDocumentName,
-          snapshot: source.state,
+          snapshot: sourceBuffer,
           baseContent: input.data.content ?? [],
           createdBy: req.auth!.userId,
         },
@@ -131,7 +181,7 @@ export async function createDocumentBranch(req: Request, res: Response): Promise
       await transaction.collaborativeDocument.create({
         data: {
           documentName: branchDocumentName,
-          state: source.state,
+          state: sourceBuffer,
         },
       });
       await transaction.auditLog.create({

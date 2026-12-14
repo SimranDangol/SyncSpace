@@ -677,6 +677,7 @@ function CollaborativeDocument({
         <BranchStudio
           token={token}
           documentName={DOCUMENT_NAME}
+          mainDocument={document}
           mainEditor={mainEditor}
           guest={guest}
           readOnly={isReadOnly || isRecovering}

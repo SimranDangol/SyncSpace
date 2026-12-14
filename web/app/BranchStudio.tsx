@@ -27,6 +27,16 @@ const COLLABORATION_URL =
 
 type PresenceUser = { name: string; color: string };
 
+function encodeDocumentState(document: Y.Doc): string {
+  const state = Y.encodeStateAsUpdate(document);
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let index = 0; index < state.length; index += chunkSize) {
+    binary += String.fromCharCode(...state.subarray(index, index + chunkSize));
+  }
+  return btoa(binary);
+}
+
 type BranchSummary = {
   id: string;
   documentId: string;
@@ -45,12 +55,14 @@ type BranchSummary = {
 export default function BranchStudio({
   token,
   documentName,
+  mainDocument,
   mainEditor,
   guest,
   readOnly,
 }: {
   token: string;
   documentName: string;
+  mainDocument: Y.Doc;
   mainEditor: TiptapEditor | null;
   guest: PresenceUser;
   readOnly: boolean;
@@ -136,6 +148,7 @@ export default function BranchStudio({
         body: JSON.stringify({
           name: trimmedName,
           content: paragraphsFromDocJson(mainEditor.getJSON()),
+          state: encodeDocumentState(mainDocument),
         }),
       });
       const body = (await response.json().catch(() => ({}))) as {
