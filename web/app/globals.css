@@ -3058,6 +3058,45 @@ h3 {
   padding-top: 16px;
 }
 
+/* No duplicate headings inside the drawer (drawer head already titles it) */
+.side-drawer .comments-panel .activity-log-heading {
+  display: none;
+}
+
+.side-drawer .version-history .activity-log-heading > div,
+.side-drawer .activity-log .activity-log-heading > div {
+  display: none;
+}
+
+/* Compare view needs width: expand the drawer into a wide centered panel */
+.side-drawer:has(.branch-compare) {
+  left: 50%;
+  right: auto;
+  width: min(1100px, calc(100vw - 32px));
+  transform: translateX(-50%);
+}
+
+.side-drawer .branch-compare-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.side-drawer .editor-paper {
+  padding: 20px 24px;
+}
+
+@media (max-width: 760px) {
+  .side-drawer:has(.branch-compare) {
+    left: 8px;
+    right: 8px;
+    width: auto;
+    transform: none;
+  }
+
+  .side-drawer .branch-compare-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .new-document-form button:disabled {
   background: #cfe3de;
   color: #5f7a74;
