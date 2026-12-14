@@ -8,6 +8,9 @@ import {
   deleteDocument,
   deleteDocumentComment,
   getDocument,
+  getDocumentAssistant,
+  getSentenceHistory,
+  getVersionPreview,
   listDocumentActivity,
   listDocumentBranches,
   listDocumentComments,
@@ -67,6 +70,21 @@ documentsRouter.post(
   "/documents/:documentId/versions/:versionId/restore",
   requireRole("OWNER", "EDITOR"),
   asyncHandler(restoreDocumentVersion),
+);
+documentsRouter.get(
+  "/documents/:documentId/versions/:versionId/preview",
+  requireRole("OWNER", "EDITOR", "COMMENTER", "VIEWER"),
+  asyncHandler(getVersionPreview),
+);
+documentsRouter.get(
+  "/documents/:documentId/sentence-history",
+  requireRole("OWNER", "EDITOR", "COMMENTER", "VIEWER"),
+  asyncHandler(getSentenceHistory),
+);
+documentsRouter.post(
+  "/documents/:documentId/assistant",
+  requireRole("OWNER", "EDITOR"),
+  asyncHandler(getDocumentAssistant),
 );
 documentsRouter.get(
   "/documents/:documentId/comments",

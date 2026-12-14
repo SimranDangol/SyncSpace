@@ -12,8 +12,17 @@ import {
 import { hocuspocus } from "../sync/hocuspocus.js";
 import {
   captureDocumentVersion,
+  readCurrentDocumentState,
   restoreDocumentSnapshot,
 } from "../services/documentVersions.service.js";
+import {
+  paragraphsFromSnapshot,
+  paragraphsFromYDoc,
+  splitSentences,
+} from "../services/documentText.service.js";
+import { analyseDocument } from "../services/aiAssistant.service.js";
+import { notifyMentionedMembers } from "../services/mentionNotifications.service.js";
+import { logger } from "../logger.js";
 
 const createDocumentSchema = z.strictObject({
   title: z.string().trim().min(1).max(120),
@@ -619,6 +628,18 @@ export async function createDocumentComment(req: Request, res: Response): Promis
     return created;
   });
 
+  void notifyMentionedMembers({
+    documentId,
+    authorId: req.auth!.userId,
+    body: input.data.body,
+    mentionIds,
+  }).catch((notifyError: unknown) => {
+    logger.error("Mention notification failed", {
+      documentId,
+      reason: notifyError instanceof Error ? notifyError.message : "unknown_error",
+    });
+  });
+
   res.status(201).json({ comment });
 }
 
@@ -673,6 +694,121 @@ export async function deleteDocumentComment(req: Request, res: Response): Promis
   const comment = await findCommentForModeration(documentId, commentId, req.auth.userId);
   await prisma.documentComment.delete({ where: { id: comment.id } });
   res.status(204).end();
+}
+
+export async function getVersionPreview(req: Request, res: Response): Promise<void> {
+  const documentId = req.params.documentId;
+  const versionId = req.params.versionId;
+  if (typeof documentId !== "string" || typeof versionId !== "string") {
+    throw new BadRequestError("Version identifier is invalid", "INVALID_VERSION");
+  }
+  const version = await prisma.documentVersion.findUnique({
+    where: { id: versionId },
+    select: {
+      id: true,
+      documentId: true,
+      reason: true,
+      createdAt: true,
+      snapshot: true,
+      author: { select: { displayName: true } },
+    },
+  });
+  if (!version || version.documentId !== documentId) {
+    throw new BadRequestError("Version does not exist", "VERSION_NOT_FOUND");
+  }
+  res.status(200).json({
+    version: {
+      id: version.id,
+      reason: version.reason,
+      createdAt: version.createdAt,
+      author: version.author,
+      paragraphs: paragraphsFromSnapshot(version.snapshot),
+    },
+  });
+}
+
+export async function getSentenceHistory(req: Request, res: Response): Promise<void> {
+  const documentId = req.params.documentId;
+  if (typeof documentId !== "string") {
+    throw new BadRequestError("Document ID is invalid", "INVALID_DOCUMENT_ID");
+  }
+
+  const versions = await prisma.documentVersion.findMany({
+    where: { documentId },
+    orderBy: { createdAt: "asc" },
+    take: 50,
+    select: {
+      id: true,
+      reason: true,
+      createdAt: true,
+      snapshot: true,
+      author: { select: { displayName: true } },
+    },
+  });
+  const sentencesByVersion = versions.map((version) => {
+    const sentences = new Set<string>();
+    for (const paragraph of paragraphsFromSnapshot(version.snapshot)) {
+      for (const sentence of splitSentences(paragraph)) sentences.add(sentence);
+    }
+    return { version, sentences };
+  });
+
+  let currentParagraphs: string[] = [];
+  const currentState = await readCurrentDocumentState(documentId);
+  if (currentState) {
+    const doc = new Y.Doc();
+    try {
+      Y.applyUpdate(doc, currentState);
+      currentParagraphs = paragraphsFromYDoc(doc);
+    } catch {
+      currentParagraphs = [];
+    } finally {
+      doc.destroy();
+    }
+  }
+  if (currentParagraphs.length === 0 && versions.length > 0) {
+    currentParagraphs = paragraphsFromSnapshot(versions[versions.length - 1]!.snapshot);
+  }
+
+  const sentences: {
+    text: string;
+    paragraphIndex: number;
+    firstSeen: {
+      versionId: string;
+      reason: string;
+      createdAt: Date;
+      authorName: string;
+    } | null;
+  }[] = [];
+  currentParagraphs.forEach((paragraph, paragraphIndex) => {
+    for (const text of splitSentences(paragraph)) {
+      const match = sentencesByVersion.find((entry) => entry.sentences.has(text));
+      sentences.push({
+        text,
+        paragraphIndex,
+        firstSeen: match
+          ? {
+              versionId: match.version.id,
+              reason: match.version.reason,
+              createdAt: match.version.createdAt,
+              authorName: match.version.author.displayName,
+            }
+          : null,
+      });
+      if (sentences.length >= 200) return;
+    }
+  });
+
+  res.status(200).json({ sentences });
+}
+
+export async function getDocumentAssistant(req: Request, res: Response): Promise<void> {
+  const documentId = req.params.documentId;
+  if (typeof documentId !== "string") {
+    throw new BadRequestError("Document ID is invalid", "INVALID_DOCUMENT_ID");
+  }
+  const result = await analyseDocument(documentId);
+  res.status(200).json(result);
 }
 
 export async function addDocumentMember(req: Request, res: Response): Promise<void> {

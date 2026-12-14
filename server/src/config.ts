@@ -13,6 +13,7 @@ const envSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   GOOGLE_CALLBACK_URL: z.string().url().default("http://localhost:1234/auth/google/callback"),
+  GEMINI_API_KEY: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -41,4 +42,5 @@ export const config = Object.freeze({
   googleClientId: parsed.data.GOOGLE_CLIENT_ID,
   googleClientSecret: parsed.data.GOOGLE_CLIENT_SECRET,
   googleCallbackUrl: parsed.data.GOOGLE_CALLBACK_URL,
+  geminiApiKey: parsed.data.GEMINI_API_KEY,
 });

@@ -31,6 +31,9 @@ import BranchStudio from "./BranchStudio";
 import ActivityLog from "./ActivityLog";
 import VersionHistory from "./VersionHistory";
 import Comments from "./Comments";
+import SentenceHistory from "./SentenceHistory";
+import VersionReplay from "./VersionReplay";
+import AiAssistant from "./AiAssistant";
 
 const DEFAULT_DOCUMENT_NAME = "syncspace-demo";
 
@@ -415,9 +418,9 @@ function CollaborativeDocument({
     typeof navigator === "undefined" ? true : navigator.onLine,
   );
   const [artificialDelayMs, setArtificialDelayMs] = useState(0);
-  const [activePanel, setActivePanel] = useState<"none" | "branches" | "comments" | "history">(
-    "none",
-  );
+  const [activePanel, setActivePanel] = useState<
+    "none" | "branches" | "comments" | "history" | "sentences" | "assistant"
+  >("none");
   const [screen, setScreen] = useState<"editor" | "synclab">("editor");
   const [docRole, setDocRole] = useState<string | null>(null);
   const [ownerName, setOwnerName] = useState("the owner");
@@ -467,7 +470,9 @@ function CollaborativeDocument({
     };
   }, [documentName, token]);
 
-  function togglePanel(panel: "branches" | "comments" | "history") {
+  function togglePanel(
+    panel: "branches" | "comments" | "history" | "sentences" | "assistant",
+  ) {
     setActivePanel((current) => (current === panel ? "none" : panel));
   }
 
@@ -759,6 +764,22 @@ function CollaborativeDocument({
             >
               History
             </button>
+            <button
+              type="button"
+              aria-pressed={activePanel === "sentences"}
+              className={activePanel === "sentences" ? "is-active" : undefined}
+              onClick={() => togglePanel("sentences")}
+            >
+              Sentences
+            </button>
+            <button
+              type="button"
+              aria-pressed={activePanel === "assistant"}
+              className={activePanel === "assistant" ? "is-active" : undefined}
+              onClick={() => togglePanel("assistant")}
+            >
+              Assistant
+            </button>
       </div>
 
       {activePanel !== "none" && (
@@ -769,7 +790,11 @@ function CollaborativeDocument({
                 ? "Branches"
                 : activePanel === "comments"
                   ? "Comments"
-                  : "History"}
+                  : activePanel === "sentences"
+                    ? "Sentence history"
+                    : activePanel === "assistant"
+                      ? "Assistant"
+                      : "History"}
             </strong>
             <button type="button" onClick={() => setActivePanel("none")}>
               Close
@@ -802,12 +827,33 @@ function CollaborativeDocument({
                 readOnly={isReadOnly || isRecovering}
                 onSessionExpired={onSessionExpired}
               />
+              <VersionReplay
+                token={token}
+                documentName={documentName}
+                onSessionExpired={onSessionExpired}
+              />
               <ActivityLog
                 token={token}
                 documentName={documentName}
                 onSessionExpired={onSessionExpired}
               />
             </>
+          )}
+          {activePanel === "sentences" && (
+            <SentenceHistory
+              token={token}
+              documentName={documentName}
+              onSessionExpired={onSessionExpired}
+            />
+          )}
+          {activePanel === "assistant" && (
+            <AiAssistant
+              token={token}
+              documentName={documentName}
+              mainEditor={mainEditor}
+              readOnly={isReadOnly || isRecovering}
+              onSessionExpired={onSessionExpired}
+            />
           )}
         </div>
       )}

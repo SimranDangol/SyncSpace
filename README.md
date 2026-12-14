@@ -20,6 +20,7 @@ SyncSpace is a collaborative document editor built with Next.js, Tiptap, Yjs, an
 - Follow a server-written activity feed of branch creation, merges, role changes, and member removals.
 - Save document versions manually or automatically after a branch merge, and restore any version later. Restoring first stores a safety copy of the current content, so nothing is erased.
 - Comment on the document, optionally anchored to a paragraph and mentioning members. Commenters can post; viewers can read. Authors (or owners/editors) can resolve or delete a comment.
+- Open **Sentences** to find who first saved any sentence, replay saved versions step by step in History, and use **Assistant** for a "What did I miss?" summary plus accept/reject editing suggestions.
 
 Use sample text only in this public demo project.
 
@@ -110,8 +111,8 @@ This is a local-machine probe, not a production benchmark: hosted free-tier late
 - Branch merge appends the selected branch paragraphs to main and never deletes or overwrites main content. Conflict detection is paragraph-level, based on the text captured when the branch was created; it is not a semantic diff.
 - The activity feed reads user-visible audit events written by the server. Editing is not logged per keystroke, and events created before the visibility flag was added are not shown.
 - Version snapshots are full Yjs state copies kept in Postgres. A restore replaces the live fragment with a new set of CRDT items, so connected clients converge; the version list is capped at the 50 most recent entries shown.
-- Comment anchors store the paragraph text at posting time. They do not follow later edits to that paragraph, and mentions are in-app only (no email or push notifications).
-- Sentence-level history, time-travel replay, and AI suggestions are not built. The branch conflict banner already provides paragraph-level conflict review.
+- Comment anchors store the paragraph text at posting time. They do not follow later edits to that paragraph. Mentions show in-app ("Mentions you") and are also emailed when Resend is configured and the member has a verified email; there are no push notifications.
+- Sentence history is derived from saved version snapshots (the earliest version containing the sentence) and replay steps through those same snapshots; neither tracks unsaved live typing. The assistant uses Gemini when `GEMINI_API_KEY` is configured on the server, otherwise it runs a clearly labelled local analysis (extractive summary plus rule-based suggestions).
 
 ## Next
 

@@ -1,0 +1,165 @@
+import { config } from "../config.js";
+import { logger } from "../logger.js";
+import { readCurrentDocumentState } from "./documentVersions.service.js";
+import {
+  firstSentence,
+  paragraphsFromYDoc,
+  splitSentences,
+} from "./documentText.service.js";
+import * as Y from "yjs";
+
+export type AssistantSuggestion = { text: string; reason: string };
+
+async function readCurrentParagraphs(documentId: string): Promise<string[]> {
+  const state = await readCurrentDocumentState(documentId);
+  if (!state) return [];
+  const doc = new Y.Doc();
+  try {
+    Y.applyUpdate(doc, state);
+    return paragraphsFromYDoc(doc);
+  } catch {
+    return [];
+  } finally {
+    doc.destroy();
+  }
+}
+
+function localSummary(paragraphs: string[]): string {
+  const sentences: string[] = [];
+  let length = 0;
+  for (const paragraph of paragraphs) {
+    const sentence = firstSentence(paragraph);
+    if (!sentence) continue;
+    sentences.push(sentence);
+    length += sentence.length;
+    if (length >= 600) break;
+  }
+  const summary = sentences.join(" ");
+  return summary.length > 650 ? `${summary.slice(0, 650)}…` : summary;
+}
+
+function localSuggestions(paragraphs: string[]): AssistantSuggestion[] {
+  const suggestions: AssistantSuggestion[] = [];
+  const seen = new Set<string>();
+
+  const push = (text: string, reason: string) => {
+    const trimmed = text.trim();
+    if (!trimmed || seen.has(trimmed)) return;
+    seen.add(trimmed);
+    suggestions.push({ text: trimmed, reason });
+  };
+
+  paragraphs.forEach((paragraph, index) => {
+    const text = paragraph.trim();
+    if (!text) return;
+
+    if (/^todo\b/i.test(text)) {
+      push(`Follow up: ${text.replace(/^todo\s*:?\s*/i, "")}`, "Open todo found");
+    }
+    if (index === 0 && text.length <= 60 && !/[.!?]$/.test(text)) {
+      push(text.replace(/\b\w/g, (letter) => letter.toUpperCase()), "Reads like a heading — title case");
+    }
+    for (const sentence of splitSentences(text)) {
+      if (!/[.!?]["')\]]*$/.test(sentence)) {
+        push(`${sentence}.`, "Missing ending punctuation");
+      }
+      if (sentence.length > 220) {
+        push(
+          `Consider splitting: “${sentence.slice(0, 120)}…”`,
+          "Very long sentence",
+        );
+      }
+    }
+    if (text.length > 400) {
+      push(
+        `Key point: ${firstSentence(text)}`,
+        "Long paragraph — a key-point line up front helps scanners",
+      );
+    }
+  });
+
+  return suggestions.slice(0, 6);
+}
+
+async function geminiAssistant(
+  paragraphs: string[],
+): Promise<{ summary: string; suggestions: AssistantSuggestion[] } | null> {
+  const apiKey = config.geminiApiKey;
+  if (!apiKey) return null;
+
+  const documentText = paragraphs.filter(Boolean).join("\n\n");
+  if (!documentText) return null;
+
+  const prompt = [
+    "You are an editing assistant inside a collaborative document app.",
+    'Reply with JSON only, shape: {"summary": string, "suggestions": [{"text": string, "reason": string}]}.',
+    "Summary: 2-4 sentences answering what the document says and what may be missing.",
+    "Suggestions: at most 5 short, concrete improvements or follow-up lines the author can insert.",
+    "",
+    "Document:",
+    documentText,
+  ].join("\n");
+
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.4, responseMimeType: "application/json" },
+        }),
+      },
+    );
+    if (!response.ok) {
+      logger.error("Gemini assistant request failed", { status: response.status });
+      return null;
+    }
+    const body = (await response.json()) as {
+      candidates?: { content?: { parts?: { text?: string }[] } }[];
+    };
+    const raw = body.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+    const parsed = JSON.parse(raw) as {
+      summary?: unknown;
+      suggestions?: unknown;
+    };
+    if (typeof parsed.summary !== "string") return null;
+    const suggestions: AssistantSuggestion[] = Array.isArray(parsed.suggestions)
+      ? parsed.suggestions
+          .filter(
+            (entry): entry is { text: string; reason: string } =>
+              typeof entry === "object" &&
+              entry !== null &&
+              typeof (entry as { text?: unknown }).text === "string" &&
+              typeof (entry as { reason?: unknown }).reason === "string",
+          )
+          .slice(0, 5)
+          .map((entry) => ({ text: entry.text.trim(), reason: entry.reason.trim() }))
+          .filter((entry) => entry.text.length > 0)
+      : [];
+    return { summary: parsed.summary.trim(), suggestions };
+  } catch (error) {
+    logger.error("Gemini assistant failed, falling back to local analysis", {
+      reason: error instanceof Error ? error.message : "unknown_error",
+    });
+    return null;
+  }
+}
+
+/**
+ * Assistant analysis with an honest provider label: real Gemini when
+ * GEMINI_API_KEY is configured, deterministic local analysis otherwise.
+ */
+export async function analyseDocument(documentId: string) {
+  const paragraphs = await readCurrentParagraphs(documentId);
+  const fromGemini = await geminiAssistant(paragraphs);
+  if (fromGemini) {
+    return { provider: "gemini" as const, ...fromGemini };
+  }
+  return {
+    provider: "local" as const,
+    summary: localSummary(paragraphs),
+    suggestions: localSuggestions(paragraphs),
+  };
+}
