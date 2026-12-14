@@ -3039,6 +3039,25 @@ h3 {
   outline-offset: 0;
 }
 
+/* Drawer spacing: no duplicate panel heading, comfortable gaps */
+.side-drawer .branches-sidebar-title {
+  display: none;
+}
+
+.side-drawer .branch-create-form {
+  margin-top: 16px;
+}
+
+.branch-main-item {
+  margin-top: 14px;
+}
+
+.side-drawer .comments-panel,
+.side-drawer .version-history,
+.side-drawer .activity-log {
+  padding-top: 16px;
+}
+
 .new-document-form button:disabled {
   background: #cfe3de;
   color: #5f7a74;
