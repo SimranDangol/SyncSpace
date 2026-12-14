@@ -78,25 +78,32 @@ export default function Workspace({
   const [showNewForm, setShowNewForm] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [creating, setCreating] = useState(false);
+  const [myId, setMyId] = useState<string | null>(null);
+  const [busyMemberId, setBusyMemberId] = useState<string | null>(null);
+  const [confirmingRemoveId, setConfirmingRemoveId] = useState<string | null>(null);
+  const [memberNotice, setMemberNotice] = useState("");
 
   const load = useCallback(async () => {
     const headers = { authorization: `Bearer ${token}` };
     try {
-      const [documentsResponse, membersResponse, activityResponse] = await Promise.all([
-        fetch(`${API_URL}/documents`, { headers, cache: "no-store" }),
-        fetch(`${API_URL}/documents/${DEMO_DOCUMENT_ID}/members`, {
-          headers,
-          cache: "no-store",
-        }),
-        fetch(`${API_URL}/documents/${DEMO_DOCUMENT_ID}/activity?limit=10`, {
-          headers,
-          cache: "no-store",
-        }),
-      ]);
+      const [documentsResponse, membersResponse, activityResponse, meResponse] =
+        await Promise.all([
+          fetch(`${API_URL}/documents`, { headers, cache: "no-store" }),
+          fetch(`${API_URL}/documents/${DEMO_DOCUMENT_ID}/members`, {
+            headers,
+            cache: "no-store",
+          }),
+          fetch(`${API_URL}/documents/${DEMO_DOCUMENT_ID}/activity?limit=10`, {
+            headers,
+            cache: "no-store",
+          }),
+          fetch(`${API_URL}/auth/me`, { headers, cache: "no-store" }),
+        ]);
       if (
         documentsResponse.status === 401 ||
         membersResponse.status === 401 ||
-        activityResponse.status === 401
+        activityResponse.status === 401 ||
+        meResponse.status === 401
       ) {
         onSessionExpired();
         return;
@@ -119,6 +126,12 @@ export default function Workspace({
           activity?: ActivityItem[];
         };
         setActivity(Array.isArray(activityBody.activity) ? activityBody.activity : []);
+      }
+      if (meResponse.ok) {
+        const meBody = (await meResponse.json().catch(() => ({}))) as {
+          user?: { id?: string };
+        };
+        setMyId(meBody.user?.id ?? null);
       }
       setError("");
     } catch (loadError) {
@@ -169,7 +182,78 @@ export default function Workspace({
     }
   }
 
+  async function changeMemberRole(member: Member, role: string) {
+    setBusyMemberId(member.id);
+    setMemberNotice("");
+    setError("");
+    try {
+      const response = await fetch(
+        `${API_URL}/documents/${DEMO_DOCUMENT_ID}/members`,
+        {
+          method: "PUT",
+          headers: {
+            authorization: `Bearer ${token}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ userId: member.id, role }),
+        },
+      );
+      const body = (await response.json().catch(() => ({}))) as {
+        error?: { message?: string };
+      };
+      if (response.status === 401) {
+        onSessionExpired();
+        return;
+      }
+      if (!response.ok) {
+        throw new Error(body.error?.message ?? "Could not change the role.");
+      }
+      setMemberNotice(
+        `${member.displayName} is now ${role.toLowerCase()}. Their open editors will reconnect with the new role.`,
+      );
+      await load();
+      window.dispatchEvent(new Event("syncspace:activity-changed"));
+    } catch (changeError) {
+      setError(changeError instanceof Error ? changeError.message : "Could not change the role.");
+    } finally {
+      setBusyMemberId(null);
+    }
+  }
+
+  async function removeMember(member: Member) {
+    setBusyMemberId(member.id);
+    setMemberNotice("");
+    setError("");
+    try {
+      const response = await fetch(
+        `${API_URL}/documents/${DEMO_DOCUMENT_ID}/members/${member.id}`,
+        {
+          method: "DELETE",
+          headers: { authorization: `Bearer ${token}` },
+        },
+      );
+      if (response.status === 401) {
+        onSessionExpired();
+        return;
+      }
+      if (!response.ok) {
+        throw new Error("Could not remove the member.");
+      }
+      setConfirmingRemoveId(null);
+      setMemberNotice(`${member.displayName} was removed from Project notes.`);
+      await load();
+      window.dispatchEvent(new Event("syncspace:activity-changed"));
+    } catch (removeError) {
+      setError(removeError instanceof Error ? removeError.message : "Could not remove the member.");
+    } finally {
+      setBusyMemberId(null);
+    }
+  }
+
   const namesById = new Map(members.map((member) => [member.id, member.displayName]));
+  const myDemoRole =
+    documents.find((document) => document.id === DEMO_DOCUMENT_ID)?.role ?? null;
+  const canManageMembers = myDemoRole === "OWNER";
   const dotColors = ["#d97706", "#0f766e", "#bf1e63", "#5b5b7a"];
 
   return (
@@ -202,21 +286,78 @@ export default function Workspace({
         </nav>
 
         <h2 className="workspace-members-title">Members</h2>
+        {memberNotice && (
+          <p className="member-notice" role="status">
+            {memberNotice}
+          </p>
+        )}
         <ul className="workspace-members">
-          {members.map((member) => (
-            <li key={member.id}>
-              <span
-                className="member-avatar"
-                style={{ backgroundColor: roleColor(member.role) }}
-                aria-hidden="true"
-              >
-                {member.displayName.charAt(0).toUpperCase()}
-              </span>
-              <span>
-                {member.displayName}, {member.role.toLowerCase()}
-              </span>
-            </li>
-          ))}
+          {members.map((member) => {
+            const showControls =
+              canManageMembers && member.id !== myId && member.role !== "OWNER";
+            return (
+              <li key={member.id}>
+                <span
+                  className="member-avatar"
+                  style={{ backgroundColor: roleColor(member.role) }}
+                  aria-hidden="true"
+                >
+                  {member.displayName.charAt(0).toUpperCase()}
+                </span>
+                <span className="member-main">
+                  <span>
+                    {member.displayName}, {member.role.toLowerCase()}
+                    {member.id === myId ? " (you)" : ""}
+                  </span>
+                  {showControls && (
+                    <span className="member-controls">
+                      <select
+                        aria-label={`Role for ${member.displayName}`}
+                        value={member.role}
+                        disabled={busyMemberId !== null}
+                        onChange={(event) =>
+                          void changeMemberRole(member, event.target.value)
+                        }
+                      >
+                        <option value="EDITOR">Editor</option>
+                        <option value="COMMENTER">Commenter</option>
+                        <option value="VIEWER">Viewer</option>
+                      </select>
+                      {confirmingRemoveId === member.id ? (
+                        <>
+                          <button
+                            type="button"
+                            className="member-remove-button"
+                            disabled={busyMemberId !== null}
+                            onClick={() => void removeMember(member)}
+                          >
+                            {busyMemberId === member.id ? "Removing…" : "Confirm remove"}
+                          </button>
+                          <button
+                            type="button"
+                            className="member-remove-button"
+                            disabled={busyMemberId !== null}
+                            onClick={() => setConfirmingRemoveId(null)}
+                          >
+                            Keep
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="member-remove-button"
+                          disabled={busyMemberId !== null}
+                          onClick={() => setConfirmingRemoveId(member.id)}
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </span>
+                  )}
+                </span>
+              </li>
+            );
+          })}
           {members.length === 0 && <li className="workspace-members-empty">Loading members…</li>}
         </ul>
       </aside>

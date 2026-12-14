@@ -3560,6 +3560,62 @@ h3 {
   }
 }
 
+/* Member management in the workspace sidebar (owner only) */
+.member-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.member-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.member-controls select {
+  padding: 5px 8px;
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 10%);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+}
+
+.member-controls select option {
+  color: var(--ink);
+}
+
+.member-remove-button {
+  padding: 5px 10px;
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: 999px;
+  background: transparent;
+  color: #ffb4a2;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.member-remove-button:hover:not(:disabled) {
+  border-color: #ffb4a2;
+}
+
+.member-remove-button:disabled,
+.member-controls select:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
+.member-notice {
+  margin: 0 0 10px;
+  color: var(--mint);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 /* Panel buttons live inside the paper as its footer toolbar */
 .rail-buttons {
   position: static;
