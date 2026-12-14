@@ -418,10 +418,9 @@ function CollaborativeDocument({
   const [activePanel, setActivePanel] = useState<"none" | "branches" | "comments" | "history">(
     "none",
   );
-  const [syncLabOpen, setSyncLabOpen] = useState(false);
+  const [screen, setScreen] = useState<"editor" | "synclab">("editor");
   const [docRole, setDocRole] = useState<string | null>(null);
   const [ownerName, setOwnerName] = useState("the owner");
-  const [newParagraph, setNewParagraph] = useState("");
   const connectionStatusRef = useRef(connectionStatus);
   const isSyncedRef = useRef(false);
   const hasOfflineEditsRef = useRef(hasRestoredOfflineEdits);
@@ -467,27 +466,6 @@ function CollaborativeDocument({
       cancelled = true;
     };
   }, [documentName, token]);
-
-  function addParagraph() {
-    const text = newParagraph.trim();
-    if (!mainEditor || !text || isReadOnly || isRecovering) return;
-    mainEditor
-      .chain()
-      .focus()
-      .insertContentAt(mainEditor.state.doc.content.size, {
-        type: "paragraph",
-        content: [{ type: "text", text }],
-      })
-      .run();
-    setNewParagraph("");
-  }
-
-  function openSyncLab() {
-    setSyncLabOpen(true);
-    window.setTimeout(() => {
-      window.document.getElementById("sync-lab")?.scrollIntoView({ behavior: "smooth" });
-    }, 60);
-  }
 
   function togglePanel(panel: "branches" | "comments" | "history") {
     setActivePanel((current) => (current === panel ? "none" : panel));
@@ -647,8 +625,26 @@ function CollaborativeDocument({
               Workspace
             </Link>
           )}
-          <span className="topbar-title">{documentTitle}</span>
+          <span className="topbar-title" id="document-title">{documentTitle}</span>
         </div>
+        <nav className="topbar-screen-nav" aria-label="Screens">
+          <button
+            type="button"
+            aria-pressed={screen === "editor"}
+            className={screen === "editor" ? "is-active" : undefined}
+            onClick={() => setScreen("editor")}
+          >
+            Editor
+          </button>
+          <button
+            type="button"
+            aria-pressed={screen === "synclab"}
+            className={screen === "synclab" ? "is-active" : undefined}
+            onClick={() => setScreen("synclab")}
+          >
+            Sync Lab
+          </button>
+        </nav>
         <div className="topbar-actions">
           <div className="connection-status" role="status" aria-live="polite">
             <span
@@ -659,12 +655,12 @@ function CollaborativeDocument({
           <div className="presence-list" aria-label="People in this document">
             {activeUsers.map((user) => (
               <span
-                className="presence-chip"
+                className="presence-avatar"
                 key={user.clientId}
+                style={{ backgroundColor: user.color }}
                 title={user.name === guest.name ? `${user.name} (you)` : user.name}
               >
-                <span className="presence-dot" style={{ backgroundColor: user.color }} />
-                {user.name === guest.name ? "You" : user.name}
+                {user.name.charAt(0).toUpperCase()}
               </span>
             ))}
           </div>
@@ -680,12 +676,11 @@ function CollaborativeDocument({
               Switch user
             </button>
           )}
-          <button type="button" className="topbar-switch" onClick={openSyncLab}>
-            Sync Lab
-          </button>
         </div>
       </header>
 
+      {screen === "editor" ? (
+      <>
       <div className={`editor-layout${showTwoEditorDemo ? " is-two-editor-demo" : ""}`}>
         <section className="editor-center" aria-labelledby="document-title">
           {showTwoEditorDemo ? (
@@ -710,68 +705,33 @@ function CollaborativeDocument({
               />
             </div>
           ) : (
-            <>
-              <div className="floating-toolbar">
-                <FormattingToolbar editor={mainEditor} />
-              </div>
-              <div className="editor-card main-paper">
-                <div className="editor-paper-wrap">
-                  <h1 id="document-title" className="paper-title">
-                    {documentTitle}
-                  </h1>
-                  {provider ? (
-                    <CollaborativeEditor
-                      document={document}
-                      provider={provider}
-                      user={guest}
-                      readOnly={isReadOnly || isRecovering}
-                      onReady={handleEditorReady}
-                      showToolbar={false}
-                    />
-                  ) : (
-                    <p className="loading-message editor-paper">Connecting your document…</p>
-                  )}
-                </div>
-                {isReadOnly && !isRecovering && (
-                  <p className="viewer-banner" role="status">
-                    You can read this document. Ask {ownerName} for edit access to change it.
-                  </p>
-                )}
-                <div className="add-paragraph-row">
-                  <input
-                    type="text"
-                    value={newParagraph}
-                    onChange={(event) => setNewParagraph(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") addParagraph();
-                    }}
-                    placeholder="Write the next paragraph"
-                    aria-label="New paragraph text"
-                    disabled={isReadOnly || isRecovering}
+            <div className="editor-card main-paper">
+              <FormattingToolbar editor={mainEditor} />
+              <div className="editor-paper-wrap">
+                {provider ? (
+                  <CollaborativeEditor
+                    document={document}
+                    provider={provider}
+                    user={guest}
+                    readOnly={isReadOnly || isRecovering}
+                    onReady={handleEditorReady}
+                    showToolbar={false}
                   />
-                  <button
-                    type="button"
-                    onClick={addParagraph}
-                    disabled={isReadOnly || isRecovering || !newParagraph.trim()}
-                  >
-                    Add paragraph
-                  </button>
-                </div>
-                <footer className="editor-footer">
-                  <span>Room: {documentName}</span>
-                  <span>
-                    {localPersistenceAvailable ? "Saved in this browser" : "Local storage unavailable"}
-                    {" · "}
-                    {isSynced ? "All changes synced" : "Waiting for server sync"}
-                  </span>
-                </footer>
+                ) : (
+                  <p className="loading-message editor-paper">Connecting your document…</p>
+                )}
               </div>
-            </>
+              {isReadOnly && !isRecovering && (
+                <p className="viewer-banner" role="status">
+                  You can read this document. Ask {ownerName} for edit access to change it.
+                </p>
+              )}
+            </div>
           )}
         </section>
+      </div>
 
-        <div className="panel-area">
-          <div className="panel-buttons" role="group" aria-label="Document panels">
+      <div className="rail-buttons" role="group" aria-label="Document panels">
             <button
               type="button"
               aria-pressed={activePanel === "branches"}
@@ -796,8 +756,22 @@ function CollaborativeDocument({
             >
               History
             </button>
-          </div>
+      </div>
 
+      {activePanel !== "none" && (
+        <div className="side-drawer">
+          <div className="side-drawer-head">
+            <strong>
+              {activePanel === "branches"
+                ? "Branches"
+                : activePanel === "comments"
+                  ? "Comments"
+                  : "History"}
+            </strong>
+            <button type="button" onClick={() => setActivePanel("none")}>
+              Close
+            </button>
+          </div>
           {activePanel === "branches" && (
             <BranchStudio
               token={token}
@@ -833,9 +807,10 @@ function CollaborativeDocument({
             </>
           )}
         </div>
-      </div>
-        {syncLabOpen && (
-        <section id="sync-lab" className="sync-lab-simple" aria-labelledby="sync-lab-title">
+      )}
+      </>
+      ) : (
+        <section id="sync-lab" className="synclab-screen" aria-labelledby="sync-lab-title">
           <div className="sync-lab-simple-head">
             <div>
               <h2 id="sync-lab-title">Sync Lab</h2>
@@ -852,9 +827,12 @@ function CollaborativeDocument({
             className="demo-toggle"
             type="button"
             aria-expanded={showTwoEditorDemo}
-            onClick={() => setShowTwoEditorDemo((visible) => !visible)}
+            onClick={() => {
+              setShowTwoEditorDemo((visible) => !visible);
+              setScreen("editor");
+            }}
           >
-            {showTwoEditorDemo ? "Close two-editor demo" : "Try two-editor demo"}
+            {showTwoEditorDemo ? "Back to editor (close demo)" : "Try two-editor demo in Editor"}
           </button>
           <div className="sync-lab-controls">
             <div className="sync-lab-control sync-lab-browser-network">
@@ -925,7 +903,7 @@ function CollaborativeDocument({
             onSessionExpired={onSessionExpired}
           />
         </section>
-        )}
+      )}
         {recoveryNotice && (
           <section className="recovery-message" role="status">
             <p>{recoveryNotice}</p>
@@ -936,11 +914,6 @@ function CollaborativeDocument({
             )}
           </section>
         )}
-        <p className="demo-notice">
-          {isReadOnly
-            ? "You have read-only access to this document."
-            : "Only signed-in members can edit this document."}
-        </p>
     </main>
   );
 }
