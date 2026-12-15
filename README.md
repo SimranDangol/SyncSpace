@@ -24,6 +24,20 @@ SyncSpace is a collaborative document editor built with Next.js, Tiptap, Yjs, an
 
 Use sample text only in this public demo project.
 
+## Screenshots
+
+| Collaborative editor | Branch compare + merge |
+| --- | --- |
+| ![Collaborative editor with live presence](docs/screenshots/editor.png) | ![Branch compare view with merge selection](docs/screenshots/branch-compare.png) |
+
+| Sync Lab (disconnect, delay, reconnect) | Offline demotion recovery (private copy) |
+| --- | --- |
+| ![Sync Lab controls](docs/screenshots/sync-lab.png) | ![Branch recovery notice with private-copy download](docs/screenshots/offline-recovery.png) |
+
+Responsive on phone (390px) through desktop (1440px) — no horizontal overflow at any tested size:
+
+![Editor on a phone-sized viewport](docs/screenshots/phone-editor.png)
+
 ## Architecture
 
 ```text
@@ -46,7 +60,7 @@ Yjs merges concurrent edits, but it does not decide whether a user is authorized
 
 Requirements: Node.js, pnpm, and a PostgreSQL database.
 
-1. Configure the server environment in `server/.env` with at least `DATABASE_URL` and a `JWT_SECRET` of 32 or more characters. Set `APP_URL` and `CORS_ORIGIN` if your frontend is not at `http://localhost:3000`.
+1. Configure the server environment in `server/.env`: `DATABASE_URL`, `JWT_SECRET` (32+ characters), `PORT`, `CORS_ORIGIN`, `APP_URL`, and `EMAIL_FROM` are all required — there are no localhost defaults. Configure the web environment in `web/.env`: `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_WS_URL` are required at build time. (No `.env` files are committed to git.)
 2. From `server/`, install dependencies, apply the Prisma migrations, and start the API/sync server:
 
    ```sh
@@ -64,7 +78,7 @@ Requirements: Node.js, pnpm, and a PostgreSQL database.
 
 4. Open `http://localhost:3000`. The frontend defaults to the local API and WebSocket server at port `1234`. To use hosted services, configure `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_WS_URL` in the frontend environment.
 
-The server README contains additional configuration details for email verification and Google OAuth.
+The server README contains additional configuration details for mention emails (Resend) and optional integrations.
 
 ## Checks
 
@@ -83,7 +97,24 @@ pnpm test
 pnpm typecheck
 ```
 
-Server tests cover Yjs text extraction and sentence splitting, the assistant's local analysis rules, rate-limit keys/windows, and access-token verification. See [docs/DESIGN.md](docs/DESIGN.md) for how permissions, offline recovery, branching, and history work — and where the design breaks.
+Server tests cover Yjs text extraction and sentence splitting, the assistant's local analysis rules, rate-limit keys/windows, and access-token verification, plus API and live-WebSocket permission integration tests (viewer edit rejected, owner-only role change and delete, removed member gets 403, full audit endpoint, Postgres persistence round-trip). The integration tests clean up their own fixtures and skip when no database is reachable. See [docs/DESIGN.md](docs/DESIGN.md) for how permissions, offline recovery, branching, and history work — and where the design breaks.
+
+### Test results (latest full run)
+
+| Check | Result |
+| --- | --- |
+| Web unit tests (`web/`, `pnpm test`) | 21/21 pass |
+| Server unit + integration tests (`server/`, `pnpm test`) | 36/36 pass |
+| Web lint + production build | Pass |
+| Server typecheck + production build | Pass |
+| Browser e2e: offline branch demotion → private-copy recovery (`web/scripts/branch-demotion-browser-e2e.mjs`) | PASS (real Edge UI, screenshot above) |
+| Responsive check 1440/768/390px (`web/scripts/responsive-check.mjs`) | PASS — no horizontal overflow |
+
+Server tests read env from `server/.env` (see Run locally above); there are no hard-coded test secrets or localhost fallbacks in application code.
+
+| Server test run (36/36) | Web test run (21/21) |
+| --- | --- |
+| ![Server test results: 36 pass, 0 fail](docs/screenshots/test-results-server.png) | ![Web test results: 21 pass, 0 fail](docs/screenshots/test-results-web.png) |
 
 ### Load probe (honest numbers)
 
@@ -91,8 +122,10 @@ Server tests cover Yjs text extraction and sentence splitting, the assistant's l
 
 ```sh
 cd server
-pnpm exec tsx ../web/scripts/load-probe.mts
+API_URL=http://localhost:1234 WS_URL=ws://localhost:1234/collaboration pnpm exec tsx ../web/scripts/load-probe.mts
 ```
+
+(PowerShell: set `$env:API_URL` and `$env:WS_URL` first, then run the same command without the prefix.)
 
 Measured 14 Dec 2026 on a local Windows machine, server on localhost, Postgres via a remote Supabase pooler (two runs at 50 clients):
 
@@ -111,10 +144,11 @@ This is a local-machine probe, not a production benchmark: hosted free-tier late
 - The API and WebSocket sync share one backend process, so they cannot scale independently; multi-instance synchronization would need shared coordination/pub-sub.
 - Hosting on free tiers may sleep or pause after inactivity. Wake services and test the public link before showing it.
 - Demo identities and shared sample content are public; do not use them for private documents.
+- Access tokens are kept in `sessionStorage`, so any script running in the page can read them (XSS exposure). That is acceptable for the public demo identities, not for production accounts.
 - Branch merge appends the selected branch paragraphs to main and never deletes or overwrites main content. Conflict detection is paragraph-level, based on the text captured when the branch was created; it is not a semantic diff.
-- The activity feed reads user-visible audit events written by the server. Editing is not logged per keystroke, and events created before the visibility flag was added are not shown.
+- The activity feed reads user-visible audit events written by the server. Editing is grouped server-side into one entry per person per document per five minutes, not logged per keystroke, and events created before the visibility flag was added are not shown. Members can also open the full technical audit trail (`GET /documents/:id/audit`, shown in the Sync Lab).
 - Version snapshots are full Yjs state copies kept in Postgres. A restore replaces the live fragment with a new set of CRDT items, so connected clients converge; the version list is capped at the 50 most recent entries shown.
-- Comment anchors store the paragraph text at posting time. They do not follow later edits to that paragraph. Mentions show in-app ("Mentions you") and are also emailed when Resend is configured and the member has a verified email; there are no push notifications.
+- Comment anchors store the paragraph text at posting time. They do not follow later edits to that paragraph. Mentions show in-app ("Mentions you") and are also emailed when Resend is configured and the member has an email address; there are no push notifications.
 - Sentence history is derived from saved version snapshots (the earliest version containing the sentence) and replay steps through those same snapshots; neither tracks unsaved live typing. The assistant uses Gemini when `GEMINI_API_KEY` is configured on the server, otherwise it runs a clearly labelled local analysis (extractive summary plus rule-based suggestions).
 
 ## Next

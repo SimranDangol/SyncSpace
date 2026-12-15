@@ -53,9 +53,20 @@ viewer while offline and keeps typing:
 3. The user sees a notice and can download the private copy as a text file.
 
 Automated client tests cover this recovery, including surviving a reload
-mid-recovery. The server side is covered by the same manual/API checks:
-viewer save attempts on protected routes return 403, and read-only sync
-connections receive no write access.
+mid-recovery and a second refused reconnect in a row. The server side is
+covered by supertest API integration tests and a live WebSocket permission
+test (`server/tests/api.test.ts`, `server/tests/syncPermissions.test.ts`):
+viewer save attempts on protected routes return 403, a viewer's sync edit
+never reaches the stored document, and a non-member cannot connect. These
+tests run against a configured database, clean up their own fixtures, and
+skip when no database is reachable. Recovery is per document (including
+branch documents, which follow the same save-copy-then-clear order in the
+branch editor — covered by `server/tests/branchDemotion.test.ts`, which
+simulates disconnect → offline typing → reload → demotion → read-only
+reconnect against the live sync server, and by
+`web/scripts/branch-demotion-browser-e2e.mjs`, which drives the same flow
+through the real rendered UI in Edge/Chrome), and a role restored before reconnect simply syncs the
+local edits normally — the pending-offline marker is cleared on sync.
 
 ## Branching
 
@@ -90,7 +101,12 @@ A branch is a copy, not a fork of history:
 One `audit_log` table powers both: every event is recorded server-side with
 timestamp, actor, and document. Events flagged `visible` with a short
 description (no document text) appear in the user-facing activity feed;
-connect/reject events stay technical-only.
+connect/reject events stay technical-only there. Members can read the full
+trail via `GET /documents/:id/audit` (shown in a collapsible Sync Lab
+panel). Editing events are written by the sync server's `onChange` hook,
+grouped to one entry per person per document per five minutes. Role
+changes use `PATCH /documents/:id/members/:userId` (owner-only); adding a
+new member uses `PUT /documents/:id/members`.
 
 ## Assistant and mention emails
 
@@ -101,7 +117,7 @@ connect/reject events stay technical-only.
   document; rejecting discards it locally.
 - Comment mentions are stored as member user ids (validated server-side).
   Mentioned members see an in-app badge, and receive an email through Resend
-  when Resend is configured and they have a verified email address. Demo
+  when Resend is configured and they have an email address. Demo
   users (Alice/Bo/Sam) have no email, so for them the in-app badge is the
   notification.
 
@@ -120,6 +136,7 @@ connect/reject events stay technical-only.
   would need a different storage model).
 - **Free tiers sleep.** Render free instances sleep after idle minutes and
   Supabase free projects pause after a week. Wake the app before demos.
-- **Demo-grade identity.** Email verification and Google OAuth exist, but
-  there is no password reset or account-management UI yet, and demo
-  identities share one public room — sample text only.
+- **Demo-grade identity.** Accounts are active immediately after signup
+  (no email verification), but there is no password reset or
+  account-management UI yet, and demo identities share one public room —
+  sample text only.
