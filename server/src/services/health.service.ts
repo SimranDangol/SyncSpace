@@ -1,3 +1,4 @@
+import { config } from "../config.js";
 import { hocuspocus } from "../sync/hocuspocus.js";
 
 export interface HealthStatus {
@@ -6,6 +7,10 @@ export interface HealthStatus {
   uptimeSeconds: number;
   documents: number;
   connections: number;
+  // Diagnostic only (never the key itself): whether a Gemini key is
+  // present in the runtime environment, so a local-analysis fallback can
+  // be told apart from a missing deployment variable via GET /health.
+  geminiConfigured: boolean;
   timestamp: string;
 }
 
@@ -19,6 +24,7 @@ export function getHealthStatus(): HealthStatus {
     uptimeSeconds: Math.floor(process.uptime()),
     documents: hocuspocus.getDocumentsCount(),
     connections: hocuspocus.getConnectionsCount(),
+    geminiConfigured: Boolean(config.geminiApiKey),
     timestamp: new Date().toISOString(),
   };
 }
