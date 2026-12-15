@@ -2,12 +2,10 @@
 
 SyncSpace is a collaborative document editor built with Next.js, Tiptap, Yjs, and Hocuspocus that lets users keep editing offline, synchronize changes when they reconnect, and branch a document to try ideas without touching the original.
 
-> **Project status:** Phase 1 features are implemented and tested locally. A public demo and walkthrough video are not published yet.
-
 ## Demo
 
-- **Live app:** Not deployed yet.
-- **90-second walkthrough:** Not recorded yet.
+- **Live app:** https://sync-space-sigma-pink.vercel.app/
+- **Backend health check:** https://syncspace-api-asww.onrender.com/health (free-tier backend may take ~50 seconds to wake on the first request)
 
 ## What you can try
 
@@ -18,9 +16,9 @@ SyncSpace is a collaborative document editor built with Next.js, Tiptap, Yjs, an
 - Test offline editing and reconnection, including permission-recovery behavior.
 - Create a named branch, edit it as its own live Yjs document, compare it with main paragraph by paragraph, and merge only the sections you select. Conflicts are flagged when both documents changed the same paragraph.
 - Follow a server-written activity feed of branch creation, merges, role changes, and member removals.
-- Save document versions manually or automatically after a branch merge, and restore any version later. Restoring first stores a safety copy of the current content, so nothing is erased.
+- Branch merges automatically save a version snapshot on the server, keeping a safety copy of main before the merge.
 - Comment on the document, optionally anchored to a paragraph and mentioning members. Commenters can post; viewers can read. Authors (or owners/editors) can resolve or delete a comment.
-- Open **Sentences** to find who first saved any sentence, replay saved versions step by step in History, and use **Assistant** for a "What did I miss?" summary plus accept/reject editing suggestions.
+- Use **Assistant** for a "What did I miss?" summary plus accept/reject editing suggestions.
 
 Use sample text only in this public demo project.
 
@@ -45,6 +43,8 @@ web/       Next.js + Tiptap UI, Yjs collaboration, browser persistence
 server/    Express API + Hocuspocus WebSocket sync server
 Postgres   Users, documents, memberships, and persisted Yjs state
 ```
+
+![SyncSpace system architecture](docs/system-architecture.svg)
 
 - **Frontend:** Next.js (TypeScript), Tiptap, Yjs, and `y-indexeddb` for browser-side persistence.
 - **Backend:** A standalone Node.js + Express process serves the REST API and Hocuspocus WebSocket endpoint at `/collaboration`. Keeping WebSockets outside serverless routes lets the sync server hold connections open.
@@ -147,10 +147,10 @@ This is a local-machine probe, not a production benchmark: hosted free-tier late
 - Access tokens are kept in `sessionStorage`, so any script running in the page can read them (XSS exposure). That is acceptable for the public demo identities, not for production accounts.
 - Branch merge appends the selected branch paragraphs to main and never deletes or overwrites main content. Conflict detection is paragraph-level, based on the text captured when the branch was created; it is not a semantic diff.
 - The activity feed reads user-visible audit events written by the server. Editing is grouped server-side into one entry per person per document per five minutes, not logged per keystroke, and events created before the visibility flag was added are not shown. Members can also open the full technical audit trail (`GET /documents/:id/audit`, shown in the Sync Lab).
-- Version snapshots are full Yjs state copies kept in Postgres. A restore replaces the live fragment with a new set of CRDT items, so connected clients converge; the version list is capped at the 50 most recent entries shown.
+- Version snapshots are full Yjs state copies kept in Postgres (saved automatically after branch merges); the version History panel is not shown in the current UI.
 - Comment anchors store the paragraph text at posting time. They do not follow later edits to that paragraph. Mentions show in-app ("Mentions you") and are also emailed when Resend is configured and the member has an email address; there are no push notifications.
-- Sentence history is derived from saved version snapshots (the earliest version containing the sentence) and replay steps through those same snapshots; neither tracks unsaved live typing. The assistant uses Gemini when `GEMINI_API_KEY` is configured on the server, otherwise it runs a clearly labelled local analysis (extractive summary plus rule-based suggestions).
+- The assistant uses Gemini when `GEMINI_API_KEY` is configured on the server, otherwise it runs a clearly labelled local analysis (extractive summary plus rule-based suggestions).
 
 ## Next
 
-Deploy the frontend and backend, add their tested public URLs above, record the walkthrough, and verify the flow from a separate browser/device before sharing the demo.
+Record the 90-second walkthrough video, add its link to the Demo section above, and verify the flow from a separate browser/device before sharing the demo.
