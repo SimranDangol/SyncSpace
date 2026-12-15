@@ -27,11 +27,10 @@ import {
   hasPendingOfflineEdits,
   setPendingOfflineEdits,
 } from "../../web/app/offlineEditMarker.mjs";
-import {
-  markPrivateRecoveryComplete,
-  readPrivateRecoveryCopy,
-  savePrivateRecoveryCopy,
-} from "../../web/app/privateRecovery.ts";
+// NOTE: web/app/privateRecovery.ts is imported lazily inside the test
+// below. A static import would fail module resolution in environments
+// where web dependencies are not installed (e.g. the server-only CI job)
+// before the skip logic can run.
 
 /**
  * Branch-editor offline demotion, simulated end to end without a browser:
@@ -41,8 +40,9 @@ import {
  * trigger the same save-copy-then-clear recovery the branch editor runs.
  * The trigger decisions come from the helper module BranchCompare uses.
  */
+// Real query probe ($connect() alone is lazy and would falsely report ready).
 const dbReady = await prisma
-  .$connect()
+  .$queryRaw`SELECT 1`
   .then(() => true)
   .catch(() => false);
 const skip = dbReady ? false : "requires a reachable DATABASE_URL";
@@ -332,6 +332,8 @@ describe("branch editor offline demotion (integration)", { skip }, () => {
     );
 
     // Recovery, in the component's order: save+verify copy first, then clear.
+    const { markPrivateRecoveryComplete, readPrivateRecoveryCopy, savePrivateRecoveryCopy } =
+      await import("../../web/app/privateRecovery.ts");
     provider2.configuration.websocketProvider.disconnect();
     const savedText = await savePrivateRecoveryCopy(
       doc,

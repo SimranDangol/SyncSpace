@@ -12,8 +12,9 @@ import { prisma } from "../src/lib/prisma.js";
 
 // API integration tests run against the configured Postgres database and
 // clean up their own fixtures. Without a reachable database they skip.
+// Real query probe ($connect() alone is lazy and would falsely report ready).
 const dbReady = await prisma
-  .$connect()
+  .$queryRaw`SELECT 1`
   .then(() => true)
   .catch(() => false);
 const skip = dbReady ? false : "requires a reachable DATABASE_URL";

@@ -14,8 +14,9 @@ import { prisma } from "../src/lib/prisma.js";
 import { initializeDatabase } from "../src/services/database.service.js";
 import { attachCollaborationWebSocket } from "../src/sync/hocuspocus.js";
 
+// Real query probe ($connect() alone is lazy and would falsely report ready).
 const dbReady = await prisma
-  .$connect()
+  .$queryRaw`SELECT 1`
   .then(() => true)
   .catch(() => false);
 const skip = dbReady ? false : "requires a reachable DATABASE_URL";
