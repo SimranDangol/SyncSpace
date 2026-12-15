@@ -20,6 +20,27 @@ type ClientConnection = ReturnType<Hocuspocus["handleConnection"]>;
 const COLLABORATION_PATH = "/collaboration";
 
 /**
+ * Editing activity is grouped: at most one "Edited the document" entry per
+ * user per document per window, so the activity feed stays readable.
+ */
+const EDIT_ACTIVITY_WINDOW_MS = 5 * 60 * 1000;
+const lastEditActivityAt = new Map<string, number>();
+
+function shouldLogEditActivity(documentName: string, userId: string): boolean {
+  const now = Date.now();
+  if (lastEditActivityAt.size > 1000) {
+    for (const [key, at] of lastEditActivityAt) {
+      if (now - at >= EDIT_ACTIVITY_WINDOW_MS) lastEditActivityAt.delete(key);
+    }
+  }
+  const key = `${documentName}:${userId}`;
+  const previous = lastEditActivityAt.get(key);
+  if (previous !== undefined && now - previous < EDIT_ACTIVITY_WINDOW_MS) return false;
+  lastEditActivityAt.set(key, now);
+  return true;
+}
+
+/**
  * Shared Hocuspocus instance with Postgres-backed Yjs document state.
  */
 export const hocuspocus = new Hocuspocus({
@@ -67,6 +88,27 @@ export const hocuspocus = new Hocuspocus({
       throw error;
     }
   },
+  async onChange({ context, documentName }) {
+    const userId = (context as { userId?: unknown } | undefined)?.userId;
+    const role = (context as { role?: unknown } | undefined)?.role;
+    // Direct (server-internal) connections carry no user context and are skipped.
+    if (typeof userId !== "string" || role === "VIEWER" || role === "COMMENTER") return;
+    if (!shouldLogEditActivity(documentName, userId)) return;
+    // Branch documents report against their parent so the feed stays in one place.
+    const parentDocumentId = documentName.split(":branch:")[0] ?? documentName;
+    try {
+      await recordAuditEvent(parentDocumentId, userId, "document_edited", {
+        description: "Edited the document",
+        visible: true,
+      });
+    } catch (error) {
+      logger.error("Could not record edit activity", {
+        documentName,
+        userId,
+        reason: error instanceof Error ? error.message : "unknown_error",
+      });
+    }
+  },
   extensions: [
     new Database({
       fetch: ({ documentName }) => fetchDocumentState(documentName),
@@ -76,12 +118,8 @@ export const hocuspocus = new Hocuspocus({
 });
 
 function isCollaborationPath(rawUrl: string | undefined): boolean {
-  try {
-    const pathname = new URL(rawUrl ?? "/", "http://localhost").pathname;
-    return pathname === COLLABORATION_PATH || pathname.startsWith(`${COLLABORATION_PATH}/`);
-  } catch {
-    return false;
-  }
+  const pathname = (rawUrl ?? "/").split("?")[0].split("#")[0];
+  return pathname === COLLABORATION_PATH || pathname.startsWith(`${COLLABORATION_PATH}/`);
 }
 
 /**

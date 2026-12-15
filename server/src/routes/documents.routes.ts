@@ -12,6 +12,7 @@ import {
   getSentenceHistory,
   getVersionPreview,
   listDocumentActivity,
+  listDocumentAudit,
   listDocumentBranches,
   listDocumentComments,
   listDocumentMembers,
@@ -21,6 +22,7 @@ import {
   removeDocumentMember,
   restoreDocumentVersion,
   toggleDocumentCommentResolution,
+  updateDocumentMember,
 } from "../controllers/documents.controller.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
 import { requireAuth } from "../middleware/requireAuth.js";
@@ -56,6 +58,11 @@ documentsRouter.get(
   "/documents/:documentId/activity",
   requireRole("OWNER", "EDITOR", "COMMENTER", "VIEWER"),
   asyncHandler(listDocumentActivity),
+);
+documentsRouter.get(
+  "/documents/:documentId/audit",
+  requireRole("OWNER", "EDITOR", "COMMENTER", "VIEWER"),
+  asyncHandler(listDocumentAudit),
 );
 documentsRouter.get(
   "/documents/:documentId/versions",
@@ -121,6 +128,11 @@ documentsRouter.put(
   "/documents/:documentId/members",
   requireRole("OWNER"),
   asyncHandler(addDocumentMember),
+);
+documentsRouter.patch(
+  "/documents/:documentId/members/:userId",
+  requireRole("OWNER"),
+  asyncHandler(updateDocumentMember),
 );
 documentsRouter.delete(
   "/documents/:documentId/members/:userId",

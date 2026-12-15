@@ -7,6 +7,7 @@ import {
   BadRequestError,
   ConflictError,
   ForbiddenError,
+  NotFoundError,
   UnauthorizedError,
 } from "../errors/AppError.js";
 import { hocuspocus } from "../sync/hocuspocus.js";
@@ -343,8 +344,11 @@ export async function getDocument(req: Request, res: Response): Promise<void> {
     },
     select: { role: true },
   });
-  if (!document || !role) {
-    throw new BadRequestError("Document is unavailable", "DOCUMENT_NOT_FOUND");
+  if (!document) {
+    throw new NotFoundError("Document is unavailable", "DOCUMENT_NOT_FOUND");
+  }
+  if (!role) {
+    throw new ForbiddenError("Document membership is required", "DOCUMENT_ACCESS_DENIED");
   }
   res.status(200).json({
     document: {
@@ -405,24 +409,43 @@ export async function listDocumentMembers(req: Request, res: Response): Promise<
   });
 }
 
-export async function listDocumentActivity(req: Request, res: Response): Promise<void> {
-  const documentId = req.params.documentId;
-  if (typeof documentId !== "string") {
-    throw new BadRequestError("Document ID is invalid", "INVALID_DOCUMENT_ID");
-  }
-  const query = activityQuerySchema.safeParse(req.query);
-  if (!query.success) {
-    throw new BadRequestError("Activity query is invalid", "INVALID_ACTIVITY_QUERY");
-  }
+type AuditEventRow = {
+  id: string;
+  event: string;
+  description: string | null;
+  visible: boolean;
+  userId: string | null;
+  createdAt: Date;
+};
 
-  const events = await prisma.auditLog.findMany({
-    where: { documentId, visible: true },
+/**
+ * Reads audit rows for one document and resolves actor display names.
+ * The activity feed passes `visibleOnly` so members only see the friendly
+ * events; the audit endpoint returns the technical record as well.
+ */
+async function readAuditEvents(
+  documentId: string,
+  limit: number,
+  visibleOnly: boolean,
+): Promise<
+  Array<{
+    id: string;
+    event: string;
+    description: string;
+    visible: boolean;
+    actor: { id: string; displayName: string } | null;
+    createdAt: Date;
+  }>
+> {
+  const events: AuditEventRow[] = await prisma.auditLog.findMany({
+    where: visibleOnly ? { documentId, visible: true } : { documentId },
     orderBy: { createdAt: "desc" },
-    take: query.data.limit,
+    take: limit,
     select: {
       id: true,
       event: true,
       description: true,
+      visible: true,
       userId: true,
       createdAt: true,
     },
@@ -439,18 +462,51 @@ export async function listDocumentActivity(req: Request, res: Response): Promise
     : [];
   const namesById = new Map(users.map((user) => [user.id, user.displayName]));
 
+  return events.map((event) => ({
+    id: event.id,
+    event: event.event,
+    description:
+      event.description ?? event.event.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase()),
+    visible: event.visible,
+    actor: event.userId
+      ? { id: event.userId, displayName: namesById.get(event.userId) ?? "A member" }
+      : null,
+    createdAt: event.createdAt,
+  }));
+}
+
+function parseAuditLimit(req: Request): number {
+  const query = activityQuerySchema.safeParse(req.query);
+  if (!query.success) {
+    throw new BadRequestError("Activity query is invalid", "INVALID_ACTIVITY_QUERY");
+  }
+  return query.data.limit;
+}
+
+export async function listDocumentActivity(req: Request, res: Response): Promise<void> {
+  const documentId = req.params.documentId;
+  if (typeof documentId !== "string") {
+    throw new BadRequestError("Document ID is invalid", "INVALID_DOCUMENT_ID");
+  }
+
+  const activity = await readAuditEvents(documentId, parseAuditLimit(req), true);
   res.status(200).json({
-    activity: events.map((event) => ({
-      id: event.id,
-      event: event.event,
-      description:
-        event.description ?? event.event.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase()),
-      actor: event.userId
-        ? { id: event.userId, displayName: namesById.get(event.userId) ?? "A member" }
-        : null,
-      createdAt: event.createdAt,
-    })),
+    activity: activity.map(({ visible: _visible, ...event }) => event),
   });
+}
+
+/**
+ * Full technical audit trail for one document (connects, rejections, role
+ * changes, edits). Membership is enforced by the route's requireRole check.
+ */
+export async function listDocumentAudit(req: Request, res: Response): Promise<void> {
+  const documentId = req.params.documentId;
+  if (typeof documentId !== "string") {
+    throw new BadRequestError("Document ID is invalid", "INVALID_DOCUMENT_ID");
+  }
+
+  const audit = await readAuditEvents(documentId, parseAuditLimit(req), false);
+  res.status(200).json({ audit });
 }
 
 export async function listDocumentVersions(req: Request, res: Response): Promise<void> {
@@ -864,6 +920,64 @@ export async function addDocumentMember(req: Request, res: Response): Promise<vo
     }
     throw error;
   }
+}
+
+/**
+ * Changes an existing member's role (PATCH /documents/:id/members/:userId).
+ * Owner-only at the route. Writes the audit row in the same transaction,
+ * then closes the document's and branches' connections in-process so every
+ * client reconnects and is re-checked against the new role.
+ */
+export async function updateDocumentMember(req: Request, res: Response): Promise<void> {
+  const documentId = req.params.documentId;
+  const memberUserId = req.params.userId;
+  const input = z.strictObject({
+    role: z.enum(["EDITOR", "COMMENTER", "VIEWER"]),
+  }).safeParse(req.body);
+  if (typeof documentId !== "string" || typeof memberUserId !== "string" || !input.success) {
+    throw new BadRequestError("Membership details are invalid", "INVALID_MEMBERSHIP");
+  }
+
+  const document = await prisma.document.findUnique({
+    where: { id: documentId },
+    select: { ownerId: true },
+  });
+  if (!document) {
+    throw new NotFoundError("Document does not exist", "DOCUMENT_NOT_FOUND");
+  }
+  if (memberUserId === document.ownerId) {
+    throw new BadRequestError("The document owner must retain the owner role", "OWNER_ROLE_REQUIRED");
+  }
+
+  const existing = await prisma.documentMember.findUnique({
+    where: { documentId_userId: { documentId, userId: memberUserId } },
+    select: { userId: true },
+  });
+  if (!existing) {
+    throw new NotFoundError("Member does not exist", "MEMBER_NOT_FOUND");
+  }
+
+  const updatedMember = await prisma.$transaction(async (transaction) => {
+    const updated = await transaction.documentMember.update({
+      where: { documentId_userId: { documentId, userId: memberUserId } },
+      data: { role: input.data.role },
+      include: {
+        user: { select: { id: true, email: true, displayName: true } },
+      },
+    });
+    await transaction.auditLog.create({
+      data: {
+        documentId,
+        userId: req.auth!.userId,
+        event: "document_member_role_changed",
+        description: `Changed ${updated.user.displayName}’s role to ${input.data.role.toLowerCase()}`,
+        visible: true,
+      },
+    });
+    return updated;
+  });
+  await closeDocumentAndBranchConnections(documentId);
+  res.status(200).json({ member: { ...updatedMember.user, role: updatedMember.role } });
 }
 
 export async function removeDocumentMember(req: Request, res: Response): Promise<void> {

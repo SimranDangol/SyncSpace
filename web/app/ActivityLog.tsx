@@ -1,9 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 
-const API_URL =
-  (process.env.NEXT_PUBLIC_API_URL?.trim() || "http://localhost:1234").replace(/\/+$/, "");
+import { API_URL } from "./env";
 
 type ActivityItem = {
   id: string;
@@ -25,20 +24,25 @@ function formatTimestamp(value: string): string {
 }
 
 /**
- * User-facing activity feed. Reads server-written audit events so the browser
- * never decides what happened in a document.
+ * Activity/audit feed. Reads server-written audit events so the browser
+ * never decides what happened in a document. With `audit`, shows the full
+ * technical trail (connects, rejections, edits); otherwise only the
+ * user-visible events.
  */
 export default function ActivityLog({
   token,
   documentName,
   title = "Recent activity",
+  audit = false,
   onSessionExpired,
 }: {
   token: string;
   documentName: string;
   title?: string;
+  audit?: boolean;
   onSessionExpired: () => void;
 }) {
+  const headingId = useId().replaceAll(":", "");
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -49,7 +53,7 @@ export default function ActivityLog({
       if (background) setRefreshing(true);
       try {
         const response = await fetch(
-          `${API_URL}/documents/${encodeURIComponent(documentName)}/activity?limit=25`,
+          `${API_URL}/documents/${encodeURIComponent(documentName)}/${audit ? "audit" : "activity"}?limit=25`,
           {
             headers: { authorization: `Bearer ${token}` },
             cache: "no-store",
@@ -57,6 +61,7 @@ export default function ActivityLog({
         );
         const body = (await response.json().catch(() => ({}))) as {
           activity?: ActivityItem[];
+          audit?: ActivityItem[];
           error?: { message?: string };
         };
         if (response.status === 401) {
@@ -66,7 +71,8 @@ export default function ActivityLog({
         if (!response.ok) {
           throw new Error(body.error?.message ?? "Could not load document activity.");
         }
-        setActivity(Array.isArray(body.activity) ? body.activity : []);
+        const items = audit ? body.audit : body.activity;
+        setActivity(Array.isArray(items) ? items : []);
         setError("");
       } catch (loadError) {
         setError(
@@ -77,7 +83,7 @@ export default function ActivityLog({
         setRefreshing(false);
       }
     },
-    [documentName, onSessionExpired, token],
+    [audit, documentName, onSessionExpired, token],
   );
 
   useEffect(() => {
@@ -95,11 +101,11 @@ export default function ActivityLog({
   }, [loadActivity]);
 
   return (
-    <section className="activity-log" aria-labelledby="activity-log-title">
+    <section className="activity-log" aria-labelledby={headingId}>
       <div className="activity-log-heading">
         <div>
-          <p className="eyebrow">WHAT CHANGED</p>
-          <h2 id="activity-log-title">{title}</h2>
+          <p className="eyebrow">{audit ? "TECHNICAL RECORD" : "WHAT CHANGED"}</p>
+          <h2 id={headingId}>{title}</h2>
         </div>
         <button
           type="button"
@@ -120,7 +126,9 @@ export default function ActivityLog({
         <p className="activity-empty">Loading activity…</p>
       ) : activity.length === 0 ? (
         <p className="activity-empty">
-          No activity yet. Create a branch or merge sections to see it here.
+          {audit
+            ? "No audit events yet. Connects, edits and rejections will appear here."
+            : "No activity yet. Create a branch or merge sections to see it here."}
         </p>
       ) : (
         <ol className="activity-list">

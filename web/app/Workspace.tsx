@@ -2,8 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-const API_URL =
-  (process.env.NEXT_PUBLIC_API_URL?.trim() || "http://localhost:1234").replace(/\/+$/, "");
+import { API_URL } from "./env";
 const DEMO_DOCUMENT_ID = "syncspace-demo";
 
 type WorkspaceDocument = {
@@ -186,14 +185,14 @@ export default function Workspace({
     setError("");
     try {
       const response = await fetch(
-        `${API_URL}/documents/${DEMO_DOCUMENT_ID}/members`,
+        `${API_URL}/documents/${DEMO_DOCUMENT_ID}/members/${member.id}`,
         {
-          method: "PUT",
+          method: "PATCH",
           headers: {
             authorization: `Bearer ${token}`,
             "content-type": "application/json",
           },
-          body: JSON.stringify({ userId: member.id, role }),
+          body: JSON.stringify({ role }),
         },
       );
       const body = (await response.json().catch(() => ({}))) as {
