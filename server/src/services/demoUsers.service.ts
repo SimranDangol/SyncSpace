@@ -1,9 +1,9 @@
 import { prisma } from "../lib/prisma.js";
 
 const DEMO_USERS = [
-  { id: "00000000-0000-4000-8000-000000000001", username: "owner", displayName: "Owner" },
-  { id: "00000000-0000-4000-8000-000000000002", username: "editor", displayName: "Editor" },
-  { id: "00000000-0000-4000-8000-000000000003", username: "viewer", displayName: "Viewer" },
+  { id: "00000000-0000-4000-8000-000000000001", username: "owner", displayName: "Alice" },
+  { id: "00000000-0000-4000-8000-000000000002", username: "editor", displayName: "Bo" },
+  { id: "00000000-0000-4000-8000-000000000003", username: "viewer", displayName: "Sam" },
 ] as const;
 
 export async function seedDemoUsers(): Promise<void> {
@@ -25,7 +25,7 @@ export async function seedDemoUsers(): Promise<void> {
       await transaction.document.create({
         data: {
           id: "syncspace-demo",
-          title: "Shared demo room",
+          title: "Project notes",
           ownerId: owner.id,
         },
       });

@@ -42,8 +42,15 @@ export async function recordAuditEvent(
   documentId: string | null,
   userId: string | null,
   event: string,
+  options: { description?: string; visible?: boolean } = {},
 ): Promise<void> {
   await prisma.auditLog.create({
-    data: { documentId, userId, event },
+    data: {
+      documentId,
+      userId,
+      event,
+      description: options.description ?? null,
+      visible: options.visible ?? false,
+    },
   });
 }

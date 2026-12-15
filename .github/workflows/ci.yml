@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: syncspace_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Ephemeral CI-only database (service above) and dummy secrets. These
+      # are NOT real credentials and exist only for this workflow run. The
+      # DB integration tests detect reachability with a real query and skip
+      # themselves when no database is available (e.g. local runs without
+      # a configured .env).
+      NODE_ENV: test
+      PORT: "1234"
+      CORS_ORIGIN: http://localhost:3000
+      APP_URL: http://localhost:3000
+      EMAIL_FROM: "SyncSpace <onboarding@resend.dev>"
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/syncspace_test
+      JWT_SECRET: ci-only-dummy-secret-not-for-production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: server/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      # The branch demotion test dynamically imports web/app/privateRecovery.ts,
+      # which resolves y-indexeddb from web/node_modules.
+      - name: Install web dependencies (for web module imported by server test)
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate:deploy
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    env:
+      # Build-time public URLs for CI only; production values are set in the
+      # Vercel dashboard.
+      NEXT_PUBLIC_API_URL: http://localhost:1234
+      NEXT_PUBLIC_WS_URL: ws://localhost:1234/collaboration
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm lint
+      - run: pnpm build

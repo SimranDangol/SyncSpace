@@ -16,11 +16,32 @@ const Editor = dynamic(() => import("./Editor"), {
 export default function EditorLoader({
   token,
   userId,
+  documentName,
+  documentTitle,
+  currentUserName,
+  onBackToWorkspace,
+  onSwitchUser,
   onSessionExpired,
 }: {
   token: string;
   userId: string;
+  documentName?: string;
+  documentTitle?: string;
+  currentUserName?: string;
+  onBackToWorkspace?: () => void;
+  onSwitchUser?: () => void;
   onSessionExpired: () => void;
 }) {
-  return <Editor token={token} userId={userId} onSessionExpired={onSessionExpired} />;
+  return (
+    <Editor
+      token={token}
+      userId={userId}
+      documentName={documentName}
+      documentTitle={documentTitle}
+      currentUserName={currentUserName}
+      onBackToWorkspace={onBackToWorkspace}
+      onSwitchUser={onSwitchUser}
+      onSessionExpired={onSessionExpired}
+    />
+  );
 }

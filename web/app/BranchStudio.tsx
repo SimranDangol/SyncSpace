@@ -10,8 +10,23 @@ import {
   WebSocketStatus,
 } from "@hocuspocus/provider";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { IndexeddbPersistence } from "y-indexeddb";
+import { clearDocument, IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
+import {
+  hasPendingOfflineEdits,
+  setPendingOfflineEdits,
+} from "./offlineEditMarker.mjs";
+import {
+  markPrivateRecoveryComplete,
+  readPrivateRecoveryCopy,
+  savePrivateRecoveryCopy,
+  type RecoveryOutcome,
+} from "./privateRecovery";
+import {
+  isUnsyncedLocalEdit,
+  shouldRecoverOnAuthFailure,
+  shouldRecoverOnReadOnly,
+} from "./branchOfflineRecovery.mjs";
 import {
   PARAGRAPH_STATUS,
   compareParagraphs,
@@ -21,12 +36,14 @@ import {
   type ParagraphStatus,
 } from "./branchContent.mjs";
 
-const API_URL =
-  (process.env.NEXT_PUBLIC_API_URL?.trim() || "http://localhost:1234").replace(/\/+$/, "");
-const COLLABORATION_URL =
-  process.env.NEXT_PUBLIC_WS_URL?.trim() || "ws://localhost:1234/collaboration";
+import { API_URL, COLLABORATION_URL } from "./env";
 
 type PresenceUser = { name: string; color: string };
+
+function announceActivity(): void {
+  window.dispatchEvent(new Event("syncspace:activity-changed"));
+}
+
 
 function encodeDocumentState(document: Y.Doc): string {
   const state = Y.encodeStateAsUpdate(document);
@@ -55,6 +72,7 @@ type BranchSummary = {
  */
 export default function BranchStudio({
   token,
+  userId,
   documentName,
   mainDocument,
   mainEditor,
@@ -63,6 +81,7 @@ export default function BranchStudio({
   onSessionExpired,
 }: {
   token: string;
+  userId: string;
   documentName: string;
   mainDocument: Y.Doc;
   mainEditor: TiptapEditor | null;
@@ -177,6 +196,7 @@ export default function BranchStudio({
       setNotice(`Branch “${body.branch.name}” created from the current snapshot.`);
       await loadBranches();
       setActiveBranch({ ...body.branch, baseContent: body.branch.baseContent ?? [] });
+      announceActivity();
     } catch (createError) {
       setError(
         createError instanceof Error ? createError.message : "Could not create the branch.",
@@ -187,20 +207,12 @@ export default function BranchStudio({
   }
 
   return (
+    <>
     <section className="branch-studio" aria-labelledby="branch-studio-title">
-      <div className="branch-studio-heading">
-        <div>
-          <p className="eyebrow">BRANCH WITHOUT TOUCHING MAIN</p>
-          <h2 id="branch-studio-title">Document branches</h2>
-          <p className="branch-studio-description">
-            A branch copies the current document. Edit it on its own, compare it with main,
-            then merge only the paragraphs you choose. Main is never overwritten.
-          </p>
-        </div>
-      </div>
+      <h2 id="branch-studio-title" className="branches-sidebar-title">Branches</h2>
 
       <form className="branch-create-form" onSubmit={createBranch}>
-        <label htmlFor="branch-name">New branch name</label>
+        <label htmlFor="branch-name">New branch</label>
         <div className="branch-create-row">
           <input
             id="branch-name"
@@ -211,7 +223,7 @@ export default function BranchStudio({
             disabled={busy || readOnly}
           />
           <button type="submit" disabled={busy || readOnly || !mainEditor}>
-            {busy ? "Creating…" : "Create branch"}
+            {busy ? "Creating…" : "New branch"}
           </button>
         </div>
         {readOnly && (
@@ -221,6 +233,8 @@ export default function BranchStudio({
 
       {error && <p className="branch-message is-error" role="alert">{error}</p>}
       {notice && <p className="branch-message" role="status">{notice}</p>}
+
+      <div className="branch-main-item" aria-current="true">main</div>
 
       {branches.length > 0 && (
         <ul className="branch-list" aria-label="Document branches">
@@ -235,35 +249,41 @@ export default function BranchStudio({
                 onClick={() => setActiveBranch(branch)}
                 aria-pressed={activeBranch?.id === branch.id}
               >
-                {activeBranch?.id === branch.id ? "Comparing" : "Compare and edit"}
+                {activeBranch?.id === branch.id ? "Comparing" : "Compare"}
               </button>
             </li>
           ))}
         </ul>
       )}
+    </section>
 
       {activeBranch && (
         <BranchCompare
           key={activeBranch.id}
           branch={activeBranch}
           token={token}
+          userId={userId}
           guest={guest}
           mainEditor={mainEditor}
           readOnly={readOnly}
           onSessionExpired={onSessionExpired}
           onClose={() => setActiveBranch(null)}
-          onMerged={(count) =>
-            setNotice(`Merged ${count} paragraph${count === 1 ? "" : "s"} into main. The branch is unchanged.`)
-          }
+          onMerged={(count) => {
+            setNotice(
+              `Merged ${count} paragraph${count === 1 ? "" : "s"} into main. The branch is unchanged.`,
+            );
+            announceActivity();
+          }}
         />
       )}
-    </section>
+    </>
   );
 }
 
 function BranchCompare({
   branch,
   token,
+  userId,
   guest,
   mainEditor,
   readOnly,
@@ -273,6 +293,7 @@ function BranchCompare({
 }: {
   branch: BranchSummary;
   token: string;
+  userId: string;
   guest: PresenceUser;
   mainEditor: TiptapEditor | null;
   readOnly: boolean;
@@ -280,13 +301,20 @@ function BranchCompare({
   onClose: () => void;
   onMerged: (count: number) => void;
 }) {
-  const [document] = useState(() => new Y.Doc());
+  const [document, setDocument] = useState(() => new Y.Doc());
   const persistenceRef = useRef<IndexeddbPersistence | null>(null);
+  const providerRef = useRef<HocuspocusProvider | null>(null);
   const [provider, setProvider] = useState<HocuspocusProvider | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<WebSocketStatus>(
     WebSocketStatus.Connecting,
   );
+  const connectionStatusRef = useRef(connectionStatus);
+  const scopeRef = useRef<string | null>(null);
+  const hasOfflineEditsRef = useRef(false);
+  const recoveringRef = useRef(false);
   const [branchReadOnly, setBranchReadOnly] = useState(true);
+  const [recoveryNotice, setRecoveryNotice] = useState("");
+  const [recoveryCopyText, setRecoveryCopyText] = useState("");
   const [rows, setRows] = useState<ParagraphComparison[]>([]);
   const [mainParagraphs, setMainParagraphs] = useState<string[]>([]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -296,14 +324,103 @@ function BranchCompare({
   const previousStatusRef = useRef<Map<number, ParagraphStatus>>(new Map());
   const selectionRef = useRef<Set<number>>(new Set());
 
+  // Same recovery order as the main editor: verify the private copy first,
+  // only then clear the shared branch cache and reload the server version.
+  const recoverBranchDocument = useCallback(
+    async (outcome: RecoveryOutcome): Promise<void> => {
+      if (recoveringRef.current) return;
+      recoveringRef.current = true;
+      setRecoveryNotice("Saving your unsynced branch edits to a private browser copy…");
+      let copyConfirmed = false;
+      try {
+        const savedText = await savePrivateRecoveryCopy(
+          document,
+          userId,
+          outcome,
+          branch.documentName,
+        );
+        copyConfirmed = true;
+        setRecoveryCopyText(savedText);
+        const persistence = persistenceRef.current;
+        if (persistence) {
+          await persistence.clearData();
+        } else {
+          await clearDocument(branch.documentName);
+        }
+        await markPrivateRecoveryComplete(userId, branch.documentName);
+        hasOfflineEditsRef.current = false;
+        setBranchReadOnly(true);
+        setDocument(new Y.Doc());
+        setRecoveryNotice(
+          outcome === "demoted"
+            ? "Your unsynced branch edits were saved as a private copy. The branch is reloading with your current permissions."
+            : "Your unsynced branch edits were saved as a private copy because access was refused.",
+        );
+      } catch (error) {
+        console.error("Could not finish branch offline permission recovery:", error);
+        setRecoveryNotice(
+          copyConfirmed
+            ? "Your private copy is saved, but the local branch cache could not be cleared. Your original local edits are still available in this tab."
+            : "The private copy could not be confirmed, so the local branch document was not cleared. Keep this tab open and try again.",
+        );
+      } finally {
+        recoveringRef.current = false;
+      }
+    },
+    [branch.documentName, document, userId],
+  );
+
   useEffect(() => {
     const persistence = new IndexeddbPersistence(branch.documentName, document);
     persistenceRef.current = persistence;
+    let active = true;
+    void persistence.whenSynced
+      .then(async () => {
+        if (!active) return;
+        if (await hasPendingOfflineEdits(persistence)) {
+          hasOfflineEditsRef.current = true;
+        }
+        const existingCopy = await readPrivateRecoveryCopy(userId, branch.documentName);
+        if (!active || !existingCopy) return;
+        setRecoveryCopyText(existingCopy.text);
+        setRecoveryNotice((previous) =>
+          previous
+            ? previous
+            : "A private copy of unsynced branch edits from an earlier recovery is saved in this browser.",
+        );
+      })
+      .catch(() => undefined);
     return () => {
+      active = false;
       persistenceRef.current = null;
       void persistence.destroy();
     };
-  }, [branch.documentName, document]);
+  }, [branch.documentName, document, userId]);
+
+  // Track edits made in this tab while disconnected (provider/persistence
+  // origins are sync traffic, not local edits) and persist the marker so a
+  // later session still knows recovery is needed.
+  useEffect(() => {
+    const onDocumentUpdate = (_update: Uint8Array, origin: unknown) => {
+      if (
+        isUnsyncedLocalEdit({
+          fromProvider: origin === providerRef.current,
+          fromPersistence: origin === persistenceRef.current,
+          connected: connectionStatusRef.current === WebSocketStatus.Connected,
+          browserOnline: typeof navigator === "undefined" ? true : navigator.onLine,
+          scope: scopeRef.current,
+        })
+      ) {
+        hasOfflineEditsRef.current = true;
+        const persistence = persistenceRef.current;
+        if (persistence) {
+          void setPendingOfflineEdits(persistence, true).catch(() => undefined);
+        }
+      }
+    };
+    document.on("update", onDocumentUpdate);
+    return () => document.off("update", onDocumentUpdate);
+  }, [document]);
 
   useEffect(() => {
     const websocketProvider = new HocuspocusProviderWebsocket({ url: COLLABORATION_URL });
@@ -313,22 +430,62 @@ function BranchCompare({
       token,
       document,
       onAuthenticated: ({ scope }) => {
-        setBranchReadOnly(scope === "readonly");
+        const readOnlyScope = scope === "readonly";
+        scopeRef.current = readOnlyScope ? "readonly" : "writable";
+        setBranchReadOnly(readOnlyScope);
+        if (shouldRecoverOnReadOnly(scope, hasOfflineEditsRef.current)) {
+          branchProvider.configuration.websocketProvider.disconnect();
+          void recoverBranchDocument("demoted");
+        } else if (!readOnlyScope) {
+          // A fresh server-verified writable connection is the only safe
+          // point to clear the offline marker; clearing on synced can race
+          // ahead of authentication with stale scope from a prior socket.
+          hasOfflineEditsRef.current = false;
+          const persistence = persistenceRef.current;
+          if (persistence) {
+            void setPendingOfflineEdits(persistence, false).catch(() => undefined);
+          }
+        }
       },
       onAuthenticationFailed: () => {
         setBranchReadOnly(true);
-        onSessionExpired();
+        scopeRef.current = "readonly";
+        if (shouldRecoverOnAuthFailure(hasOfflineEditsRef.current)) {
+          branchProvider.configuration.websocketProvider.disconnect();
+          void recoverBranchDocument("access-denied");
+        } else {
+          onSessionExpired();
+        }
       },
-      onStatus: ({ status }) => setConnectionStatus(status),
+      onStatus: ({ status }) => {
+        connectionStatusRef.current = status;
+        if (status !== WebSocketStatus.Connected) {
+          scopeRef.current = null;
+        }
+        setConnectionStatus(status);
+      },
     });
     branchProvider.attach();
+    providerRef.current = branchProvider;
     queueMicrotask(() => setProvider(branchProvider));
 
     return () => {
+      providerRef.current = null;
       branchProvider.destroy();
       websocketProvider.destroy();
     };
-  }, [branch.documentName, document, onSessionExpired, token]);
+  }, [branch.documentName, document, onSessionExpired, recoverBranchDocument, token]);
+
+  const downloadRecoveryCopy = useCallback(() => {
+    if (!recoveryCopyText) return;
+    const blob = new Blob([recoveryCopyText], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = window.document.createElement("a");
+    link.href = url;
+    link.download = "syncspace-private-recovery-copy.txt";
+    link.click();
+    URL.revokeObjectURL(url);
+  }, [recoveryCopyText]);
 
   useEffect(() => {
     return () => {
@@ -572,6 +729,17 @@ function BranchCompare({
           </p>
         )}
         {mergeError && <p className="branch-message is-error" role="alert">{mergeError}</p>}
+
+        {recoveryNotice && (
+          <p className="recovery-message" role="status">
+            {recoveryNotice}{" "}
+            {recoveryCopyText && (
+              <button type="button" onClick={downloadRecoveryCopy}>
+                Download private copy
+              </button>
+            )}
+          </p>
+        )}
 
         <div className="branch-merge-actions">
           <button
