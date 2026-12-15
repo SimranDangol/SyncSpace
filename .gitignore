@@ -32,8 +32,10 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (all .env variants stay local, including .env.example)
+# env files (all .env variants stay local; only the empty .env.example
+# templates — keys with no values — are committed)
 .env*
+!.env.example
 
 # vercel
 .vercel

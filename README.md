@@ -8,16 +8,20 @@ SyncSpace is a collaborative document editor built with Next.js, Tiptap, Yjs, an
 
 ## Demo
 
-- **Live app:** https://sync-space-sigma-pink.vercel.app/
-- **Backend health check:** https://syncspace-api-asww.onrender.com/health (free-tier backend may take ~50 seconds to wake on the first request)
+- **Live app:** [sync-space-sigma-pink.vercel.app](https://sync-space-sigma-pink.vercel.app/) — no signup needed: on the sign-in screen click **Alice, owner** (or Bo, editor / Sam, viewer) to enter the shared demo room.
+- **Backend health check:** [syncspace-api-asww.onrender.com/health](https://syncspace-api-asww.onrender.com/health)
 
-<img src="docs/screenshots/editor.png" alt="SyncSpace collaborative editor with live presence" width="640">
+<sub>Free-tier backend may take ~50 seconds to wake on the first request after being idle.</sub>
+
+<img src="docs/screenshots/editor.png" alt="SyncSpace editor: the shared Project notes document, saved and synced while signed in as Alice, owner" width="720">
 
 **Proof, not promises:** 57/57 automated tests pass · 100% Yjs state match at 50 simultaneous clients (local load probe, ~1.35 s avg sync) · 0 viewer permission bypasses in live-WebSocket tests. Details: [Metrics & KPIs](docs/METRICS.md) · [test results](#test-results-and-load-probe) · [design rationale](docs/DESIGN.md) · [diagrams](docs/DIAGRAMS.md) · [reflection](docs/REFLECTION.md).
 
+**The hard part:** Yjs merges concurrent edits, but it cannot decide who is allowed to edit. SyncSpace enforces permissions on the server and preserves a private copy of offline edits that a later demotion makes unacceptable — see [offline edits after a permission change](#a-hard-problem-offline-edits-after-a-permission-change).
+
 ## What you can try
 
-- Sign in with a demo identity (owner, editor, or viewer) to explore the shared room and its permissions.
+- **Try the three demo roles:** sign in as Alice (owner), Bo (editor), or Sam (viewer) and compare what each role can do in the shared room.
 - Open **Try two-editor demo** to edit in a side-by-side pair. The second pane is a local Yjs mirror, not a separate user session.
 - Open the shared room in another browser tab to test live collaboration through the server.
 - Use the Sync Lab to disconnect and reconnect, add artificial delay, and inspect browser connectivity and local persistence.
@@ -32,17 +36,15 @@ Use sample text only in this public demo project.
 
 ## Screenshots
 
-| Collaborative editor | Branch compare + merge |
+Responsive on phone (390px) through desktop (1440px) — no horizontal overflow at any tested size.
+
+| Branch compare + merge | Sync Lab (disconnect, delay, reconnect) |
 | --- | --- |
-| ![Collaborative editor with live presence](docs/screenshots/editor.png) | ![Branch compare view with merge selection](docs/screenshots/branch-compare.png) |
+| ![Branch compare: changed paragraphs highlighted on main, edited live in the branch](docs/screenshots/branch-compare.png) | ![Sync Lab controls](docs/screenshots/sync-lab.png) |
 
-| Sync Lab (disconnect, delay, reconnect) | Offline demotion recovery (private copy) |
+| Offline demotion recovery (private copy) | Editor on a phone-sized viewport |
 | --- | --- |
-| ![Sync Lab controls](docs/screenshots/sync-lab.png) | ![Branch recovery notice with private-copy download](docs/screenshots/offline-recovery.png) |
-
-Responsive on phone (390px) through desktop (1440px) — no horizontal overflow at any tested size:
-
-![Editor on a phone-sized viewport](docs/screenshots/phone-editor.png)
+| ![Branch recovery notice with private-copy download](docs/screenshots/offline-recovery.png) | ![Editor on a phone-sized viewport](docs/screenshots/phone-editor.png) |
 
 ## Architecture
 
@@ -129,7 +131,7 @@ This is a local-machine probe, not a production benchmark: hosted free-tier late
 
 Requirements: Node.js, pnpm, and a PostgreSQL database.
 
-1. Configure the server environment in `server/.env`: `DATABASE_URL`, `JWT_SECRET` (32+ characters), `PORT`, `CORS_ORIGIN`, `APP_URL`, and `EMAIL_FROM` are all required — there are no localhost defaults. Configure the web environment in `web/.env`: `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_WS_URL` are required at build time. (No `.env` files are committed to git.)
+1. Copy `server/.env.example` to `server/.env` and `web/.env.example` to `web/.env.local`, then fill in every value. Configure the server environment in `server/.env`: `DATABASE_URL`, `JWT_SECRET` (32+ characters), `PORT`, `CORS_ORIGIN`, `APP_URL`, and `EMAIL_FROM` are all required — there are no localhost defaults. Configure the web environment in `web/.env.local`: `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_WS_URL` are required at build time. (No real `.env` values are committed to git — only the empty example templates.)
 2. From `server/`, install dependencies, apply the Prisma migrations, and start the API/sync server:
 
    ```sh
