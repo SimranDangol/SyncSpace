@@ -138,6 +138,13 @@ Measured 14 Dec 2026 on a local Windows machine, server on localhost, Postgres v
 
 This is a local-machine probe, not a production benchmark: hosted free-tier latency will be higher, and scaling beyond one server still needs shared pub/sub.
 
+## Documentation
+
+- [Design note](docs/DESIGN.md) — permissions, offline recovery, branching, history, limits, and why each technology was chosen.
+- [Metrics & KPIs](docs/METRICS.md) — how success/failure is measured, current baselines (load probe, test counts), and improvement areas ranked by metric.
+- [Diagrams](docs/DIAGRAMS.md) — system context, ERD, component/class diagram, and sequence diagrams (live sync, offline recovery, branch merge).
+- [Reflection](docs/REFLECTION.md) — what went well, bugs the tests found, decisions revisited, and what would be designed differently.
+
 ## Limits and tradeoffs
 
 - This is a demo, not a production-ready document platform.

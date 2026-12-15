@@ -140,3 +140,22 @@ new member uses `PUT /documents/:id/members`.
   (no email verification), but there is no password reset or
   account-management UI yet, and demo identities share one public room —
   sample text only.
+
+## Technology choices and rationale
+
+Why each piece was picked, what was rejected, and the trade-off accepted.
+(Side effects of these choices appear in `REFLECTION.md`.)
+
+| Area | Chosen | Alternatives considered | Why this one | Trade-off accepted |
+| --- | --- | --- | --- | --- |
+| Language | TypeScript (both sides) | Plain JS | Shared types for roles/API payloads; compile-time catch on the large editor/controller files | Slower first build; strict config needed for tests with tsx |
+| Frontend framework | Next.js (App Router) | Vite SPA, Astro | Deploys free on Vercel, React ecosystem for Tiptap, file-based pages for auth/workspace | App Router constraints; sync cannot live in serverless routes (by design — backend is separate) |
+| Editor | Tiptap (ProseMirror) | Quill, Lexical, Slate | Mature Yjs collaboration + caret extensions, headless control for the branch mirror editor | ProsemirrorBinding quirks (origin semantics) required the recovery-tracking care in `branchOfflineRecovery.mjs` |
+| CRDT | Yjs | Automerge | Performance and ecosystem: Hocuspocus, y-indexeddb, Tiptap bindings all first-class | Binary-opaque state; debugging needs Yjs tooling, diff must be derived (paragraph text) |
+| Sync server | Hocuspocus | y-websocket, Liveblocks (paid) | `onAuthenticate` hook fits server-side role lookup exactly; Database extension maps fetch/store to one BYTEA column; self-hostable free | Opinionated server API; scaling beyond one instance needs external pub/sub (not built) |
+| Backend framework | Express (one process) | Fastify, NestJS, serverless functions | Long-lived WebSockets rule out serverless; one process = one deploy on free tier and in-process `closeConnections` on role change | API and sync contend for one CPU; split later behind the same modules |
+| Database | PostgreSQL via Prisma | Raw `pg`, MongoDB, SQLite | Relational roles/memberships fit SQL; migrations + typed client; `pg` still underneath via `@prisma/adapter-pg` | Migration history must be maintained; ORM hides some query detail |
+| Auth transport | JWT Bearer (`Authorization` + provider `token` option) | Cross-site cookies | Frontend (Vercel) and backend (Render) are different sites; cookies need `SameSite=None; Secure` + credentialed CORS and face third-party blocking | Token in `sessionStorage` is XSS-readable — documented demo trade-off |
+| Offline storage | y-indexeddb | localStorage, custom IndexedDB | Stores binary Yjs updates natively; survives reload; `clearData`/`clearDocument` map cleanly onto recovery | Browser-only; private copies live per-browser (by design, stated in UI) |
+| Hosting | Vercel (web) + Render (server) + Supabase (DB) | Single VPS, fly.io | Free tiers fit a portfolio demo; Render holds sockets open unlike serverless | Free tiers sleep (cold starts ≈50 s) — measured and documented as a KPI |
+| Testing | `node:test` + supertest + Playwright-style Puppeteer e2e | Jest/Vitest | Zero extra runner config; tsx executes TS tests directly; CI uses an ephemeral Postgres service | Cross-package test imports need care in isolated CI jobs (see REFLECTION) |
