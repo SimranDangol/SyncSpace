@@ -29,10 +29,7 @@ import { createSafeTextSelection } from "./safeSelection";
 import { linkYDocuments } from "./mirrorYDocuments.mjs";
 import BranchStudio from "./BranchStudio";
 import ActivityLog from "./ActivityLog";
-import VersionHistory from "./VersionHistory";
 import Comments from "./Comments";
-import SentenceHistory from "./SentenceHistory";
-import VersionReplay from "./VersionReplay";
 import AiAssistant from "./AiAssistant";
 
 const DEFAULT_DOCUMENT_NAME = "syncspace-demo";
@@ -41,10 +38,7 @@ function manualDisconnectKey(documentName: string): string {
   return `syncspace:manual-disconnect:${documentName}`;
 }
 
-const API_URL =
-  (process.env.NEXT_PUBLIC_API_URL?.trim() || "http://localhost:1234").replace(/\/+$/, "");
-const COLLABORATION_URL =
-  process.env.NEXT_PUBLIC_WS_URL?.trim() || "ws://localhost:1234/collaboration";
+import { API_URL, COLLABORATION_URL } from "./env";
 const GUEST_STORAGE_KEY = "syncspace:demo-guest";
 const USER_COLORS = ["#287A59", "#A44E36", "#5264A8", "#8A5CA5", "#A36C1D", "#287F8B"];
 
@@ -152,12 +146,12 @@ export default function Editor({
     let isActive = true;
 
     async function initializeEditor() {
-      const previousRecovery = await readPrivateRecoveryCopy(userId);
+      const previousRecovery = await readPrivateRecoveryCopy(userId, documentName);
       if (previousRecovery?.status === "pending") {
         // A previous page load may have stopped after saving the private copy.
         // Finish the clear only after confirming that copy is durable.
-        await clearSharedLocalDocument();
-        await markPrivateRecoveryComplete(userId);
+        await clearSharedLocalDocument(documentName);
+        await markPrivateRecoveryComplete(userId, documentName);
       }
       if (!isActive) return;
 
@@ -236,7 +230,7 @@ export default function Editor({
     let sharedDocumentCleared = false;
 
     try {
-      const privateText = await savePrivateRecoveryCopy(sourceDocument, userId, outcome);
+      const privateText = await savePrivateRecoveryCopy(sourceDocument, userId, outcome, documentName);
       privateCopyConfirmed = true;
       setRecoveryCopyText(privateText);
       setDocument(null);
@@ -252,7 +246,7 @@ export default function Editor({
       persistenceRef.current = null;
       documentRef.current = null;
       sourceDocument.destroy();
-      await markPrivateRecoveryComplete(userId);
+      await markPrivateRecoveryComplete(userId, documentName);
 
       setRecoveryNotice(
         outcome === "demoted"
@@ -338,6 +332,7 @@ export default function Editor({
     <CollaborativeDocument
       document={document}
       guest={guest}
+      userId={userId}
       localPersistenceAvailable={localPersistenceAvailable}
       token={token}
       documentName={documentName}
@@ -366,6 +361,7 @@ export default function Editor({
 function CollaborativeDocument({
   document,
   guest,
+  userId,
   localPersistenceAvailable,
   token,
   documentName,
@@ -384,6 +380,7 @@ function CollaborativeDocument({
 }: {
   document: Y.Doc;
   guest: PresenceUser;
+  userId: string;
   localPersistenceAvailable: boolean | null;
   token: string;
   documentName: string;
@@ -419,7 +416,7 @@ function CollaborativeDocument({
   );
   const [artificialDelayMs, setArtificialDelayMs] = useState(0);
   const [activePanel, setActivePanel] = useState<
-    "none" | "branches" | "comments" | "history" | "sentences" | "assistant"
+    "none" | "branches" | "comments" | "assistant"
   >("none");
   const [screen, setScreen] = useState<"editor" | "synclab">("editor");
   const [docRole, setDocRole] = useState<string | null>(null);
@@ -471,7 +468,7 @@ function CollaborativeDocument({
   }, [documentName, token]);
 
   function togglePanel(
-    panel: "branches" | "comments" | "history" | "sentences" | "assistant",
+    panel: "branches" | "comments" | "assistant",
   ) {
     setActivePanel((current) => (current === panel ? "none" : panel));
   }
@@ -497,6 +494,12 @@ function CollaborativeDocument({
           setIsRecovering(true);
           activeProvider.configuration.websocketProvider.disconnect();
           void onPermissionRecovery(document, "demoted");
+        } else if (!readOnly) {
+          // A fresh server-verified writable connection is the only safe
+          // point to clear the offline marker; clearing on synced can race
+          // ahead of authentication with a stale read-only flag.
+          hasOfflineEditsRef.current = false;
+          void onOfflineEditsChanged(false);
         }
       },
       onAuthenticationFailed: () => {
@@ -522,10 +525,6 @@ function CollaborativeDocument({
       onSynced: ({ state }) => {
         isSyncedRef.current = state;
         setIsSynced(state);
-        if (state && !isReadOnlyRef.current) {
-          hasOfflineEditsRef.current = false;
-          void onOfflineEditsChanged(false);
-        }
       },
     });
     provider.attach();
@@ -550,7 +549,8 @@ function CollaborativeDocument({
       if (
         manuallyDisconnectedRef.current ||
         connectionStatusRef.current !== WebSocketStatus.Connected ||
-        !isSyncedRef.current
+        !isSyncedRef.current ||
+        (typeof navigator !== "undefined" && !navigator.onLine)
       ) {
         hasOfflineEditsRef.current = true;
         void onOfflineEditsChanged(true);
@@ -634,22 +634,6 @@ function CollaborativeDocument({
         onClick={() => togglePanel("comments")}
       >
         Comments
-      </button>
-      <button
-        type="button"
-        aria-pressed={activePanel === "history"}
-        className={activePanel === "history" ? "is-active" : undefined}
-        onClick={() => togglePanel("history")}
-      >
-        History
-      </button>
-      <button
-        type="button"
-        aria-pressed={activePanel === "sentences"}
-        className={activePanel === "sentences" ? "is-active" : undefined}
-        onClick={() => togglePanel("sentences")}
-      >
-        Sentences
       </button>
       <button
         type="button"
@@ -796,11 +780,7 @@ function CollaborativeDocument({
                 ? "Branches"
                 : activePanel === "comments"
                   ? "Comments"
-                  : activePanel === "sentences"
-                    ? "Sentence history"
-                    : activePanel === "assistant"
-                      ? "Assistant"
-                      : "History"}
+                  : "Assistant"}
             </strong>
             <button type="button" onClick={() => setActivePanel("none")}>
               Close
@@ -809,6 +789,7 @@ function CollaborativeDocument({
           {activePanel === "branches" && (
             <BranchStudio
               token={token}
+              userId={userId}
               documentName={documentName}
               mainDocument={document}
               mainEditor={mainEditor}
@@ -822,33 +803,6 @@ function CollaborativeDocument({
               token={token}
               documentName={documentName}
               mainEditor={mainEditor}
-              onSessionExpired={onSessionExpired}
-            />
-          )}
-          {activePanel === "history" && (
-            <>
-              <VersionHistory
-                token={token}
-                documentName={documentName}
-                readOnly={isReadOnly || isRecovering}
-                onSessionExpired={onSessionExpired}
-              />
-              <VersionReplay
-                token={token}
-                documentName={documentName}
-                onSessionExpired={onSessionExpired}
-              />
-              <ActivityLog
-                token={token}
-                documentName={documentName}
-                onSessionExpired={onSessionExpired}
-              />
-            </>
-          )}
-          {activePanel === "sentences" && (
-            <SentenceHistory
-              token={token}
-              documentName={documentName}
               onSessionExpired={onSessionExpired}
             />
           )}
@@ -957,6 +911,16 @@ function CollaborativeDocument({
             documentName={documentName}
             onSessionExpired={onSessionExpired}
           />
+          <details className="sync-lab-audit">
+            <summary>Full audit log</summary>
+            <ActivityLog
+              audit
+              title="Full audit log"
+              token={token}
+              documentName={documentName}
+              onSessionExpired={onSessionExpired}
+            />
+          </details>
         </section>
       )}
         {recoveryNotice && (

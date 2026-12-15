@@ -15,8 +15,8 @@ const STATUS_KEY = "recovery-status";
 const OUTCOME_KEY = "recovery-outcome";
 const TEXT_KEY = "recovery-text";
 
-function privateCopyName(userId: string): string {
-  return `${PRIVATE_COPY_PREFIX}${userId}:syncspace-demo`;
+function privateCopyName(userId: string, documentName: string): string {
+  return `${PRIVATE_COPY_PREFIX}${userId}:${documentName}`;
 }
 
 function extractDocumentText(document: Y.Doc): string {
@@ -34,20 +34,21 @@ function extractDocumentText(document: Y.Doc): string {
     .trim();
 }
 
-async function openPrivateCopy(userId: string): Promise<{
+async function openPrivateCopy(userId: string, documentName: string): Promise<{
   document: Y.Doc;
   persistence: IndexeddbPersistence;
 }> {
   const document = new Y.Doc();
-  const persistence = new IndexeddbPersistence(privateCopyName(userId), document);
+  const persistence = new IndexeddbPersistence(privateCopyName(userId, documentName), document);
   await persistence.whenSynced;
   return { document, persistence };
 }
 
 export async function readPrivateRecoveryCopy(
   userId: string,
+  documentName: string,
 ): Promise<PrivateRecoveryCopy | null> {
-  const { document, persistence } = await openPrivateCopy(userId);
+  const { document, persistence } = await openPrivateCopy(userId, documentName);
   try {
     const status = await persistence.get(STATUS_KEY);
     const outcome = await persistence.get(OUTCOME_KEY);
@@ -72,9 +73,10 @@ export async function savePrivateRecoveryCopy(
   sourceDocument: Y.Doc,
   userId: string,
   outcome: RecoveryOutcome,
+  documentName: string,
 ): Promise<string> {
   const sourceUpdate = Y.encodeStateAsUpdate(sourceDocument);
-  const { document, persistence } = await openPrivateCopy(userId);
+  const { document, persistence } = await openPrivateCopy(userId, documentName);
   let expectedSnapshot: string;
   let savedText: string;
 
@@ -94,7 +96,7 @@ export async function savePrivateRecoveryCopy(
 
   // Reopen the separate database and verify the copied Yjs content and marker
   // before allowing the shared local database to be cleared.
-  const verification = await openPrivateCopy(userId);
+  const verification = await openPrivateCopy(userId, documentName);
   try {
     const status = await verification.persistence.get(STATUS_KEY);
     const savedSnapshot = verification.document.getXmlFragment("default").toString();
@@ -111,12 +113,12 @@ export async function savePrivateRecoveryCopy(
     verification.document.destroy();
   }
 
-  await markPrivateRecoveryPending(userId);
+  await markPrivateRecoveryPending(userId, documentName);
   return savedText;
 }
 
-async function markPrivateRecoveryPending(userId: string): Promise<void> {
-  const { document, persistence } = await openPrivateCopy(userId);
+async function markPrivateRecoveryPending(userId: string, documentName: string): Promise<void> {
+  const { document, persistence } = await openPrivateCopy(userId, documentName);
   try {
     if (typeof (await persistence.get(TEXT_KEY)) !== "string") {
       throw new Error("Private recovery text is missing");
@@ -128,8 +130,11 @@ async function markPrivateRecoveryPending(userId: string): Promise<void> {
   }
 }
 
-export async function markPrivateRecoveryComplete(userId: string): Promise<void> {
-  const { document, persistence } = await openPrivateCopy(userId);
+export async function markPrivateRecoveryComplete(
+  userId: string,
+  documentName: string,
+): Promise<void> {
+  const { document, persistence } = await openPrivateCopy(userId, documentName);
   try {
     await persistence.set(STATUS_KEY, "complete");
   } finally {
@@ -138,6 +143,8 @@ export async function markPrivateRecoveryComplete(userId: string): Promise<void>
   }
 }
 
-export async function clearSharedLocalDocument(): Promise<void> {
-  await clearDocument("syncspace-demo");
+export async function clearSharedLocalDocument(
+  documentName: string,
+): Promise<void> {
+  await clearDocument(documentName);
 }
