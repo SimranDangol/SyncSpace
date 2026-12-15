@@ -2,10 +2,20 @@
 
 SyncSpace is a collaborative document editor built with Next.js, Tiptap, Yjs, and Hocuspocus that lets users keep editing offline, synchronize changes when they reconnect, and branch a document to try ideas without touching the original.
 
+[![CI](https://github.com/SimranDangol/SyncSpace/actions/workflows/ci.yml/badge.svg)](https://github.com/SimranDangol/SyncSpace/actions/workflows/ci.yml)
+
+**Stack:** Next.js + TypeScript · Tiptap · Yjs + Hocuspocus · Express · PostgreSQL (Prisma) · Vercel / Render / Supabase
+
 ## Demo
 
 - **Live app:** https://sync-space-sigma-pink.vercel.app/
 - **Backend health check:** https://syncspace-api-asww.onrender.com/health (free-tier backend may take ~50 seconds to wake on the first request)
+
+<img src="docs/screenshots/editor.png" alt="SyncSpace collaborative editor with live presence" width="640">
+
+**Proof, not promises:** 57/57 automated tests pass · 100% Yjs state match at 50 simultaneous clients (local load probe, ~1.35 s avg sync) · 0 viewer permission bypasses in live-WebSocket tests. Details: [Metrics & KPIs](docs/METRICS.md) · [test results](#checks) · [design rationale](docs/DESIGN.md) · [diagrams](docs/DIAGRAMS.md) · [reflection](docs/REFLECTION.md).
+
+**Contact:** GitHub [@SimranDangol](https://github.com/SimranDangol)
 
 ## What you can try
 
