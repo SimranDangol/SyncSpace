@@ -5,7 +5,7 @@ import { prisma } from "../lib/prisma.js";
 
 /**
  * Emails mentioned members about a new comment. Best-effort by design: when
- * Resend is not configured, or a member has no verified email, the in-app
+ * Resend is not configured, or a member has no email address, the in-app
  * mention is the notification and nothing fails.
  */
 export async function notifyMentionedMembers(input: {
@@ -36,7 +36,6 @@ export async function notifyMentionedMembers(input: {
       where: {
         id: { in: input.mentionIds },
         email: { not: null },
-        emailVerifiedAt: { not: null },
       },
       select: { email: true },
     }),

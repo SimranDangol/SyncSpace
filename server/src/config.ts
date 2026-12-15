@@ -1,18 +1,19 @@
 import "dotenv/config";
 import { z } from "zod";
 
+// No localhost/secret defaults: deployment must provide every required
+// value through the environment (see server README). Optional integrations
+// (Resend, Gemini) stay optional, but their URL/sender settings are
+// required rather than silently defaulting.
 const envSchema = z.object({
-  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  PORT: z.coerce.number().int().min(1).max(65535).default(1234),
-  CORS_ORIGIN: z.string().trim().min(1).default("http://localhost:3000"),
+  NODE_ENV: z.enum(["development", "test", "production"]),
+  PORT: z.coerce.number().int().min(1).max(65535),
+  CORS_ORIGIN: z.string().trim().min(1),
   DATABASE_URL: z.string().url(),
   JWT_SECRET: z.string().min(32),
-  APP_URL: z.string().url().default("http://localhost:3000"),
+  APP_URL: z.string().url(),
   RESEND_API_KEY: z.string().optional(),
-  EMAIL_FROM: z.string().trim().min(3).default("SyncSpace <onboarding@resend.dev>"),
-  GOOGLE_CLIENT_ID: z.string().optional(),
-  GOOGLE_CLIENT_SECRET: z.string().optional(),
-  GOOGLE_CALLBACK_URL: z.string().url().default("http://localhost:1234/auth/google/callback"),
+  EMAIL_FROM: z.string().trim().min(3),
   GEMINI_API_KEY: z.string().optional(),
 });
 
@@ -39,8 +40,5 @@ export const config = Object.freeze({
   appUrl: parsed.data.APP_URL,
   resendApiKey: parsed.data.RESEND_API_KEY,
   emailFrom: parsed.data.EMAIL_FROM,
-  googleClientId: parsed.data.GOOGLE_CLIENT_ID,
-  googleClientSecret: parsed.data.GOOGLE_CLIENT_SECRET,
-  googleCallbackUrl: parsed.data.GOOGLE_CALLBACK_URL,
   geminiApiKey: parsed.data.GEMINI_API_KEY,
 });

@@ -4,8 +4,7 @@ import type { Editor as TiptapEditor } from "@tiptap/react";
 import { useCallback, useEffect, useState } from "react";
 import { paragraphsFromDocJson } from "./branchContent.mjs";
 
-const API_URL =
-  (process.env.NEXT_PUBLIC_API_URL?.trim() || "http://localhost:1234").replace(/\/+$/, "");
+import { API_URL } from "./env";
 
 type DocumentComment = {
   id: string;

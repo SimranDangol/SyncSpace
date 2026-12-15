@@ -37,8 +37,7 @@ const DEMO_ROLE_CARDS: {
 ];
 
 const TOKEN_KEY = "syncspace:access-token";
-const API_URL =
-  (process.env.NEXT_PUBLIC_API_URL?.trim() || "http://localhost:1234").replace(/\/+$/, "");
+import { API_URL } from "./env";
 
 type AuthUser = {
   id: string;
@@ -47,7 +46,7 @@ type AuthUser = {
   displayName: string;
 };
 
-type Mode = "login" | "signup" | "verify";
+type Mode = "login" | "signup";
 type DemoUsername = "owner" | "editor" | "viewer";
 
 const emailSchema = z.email().max(254);
@@ -177,24 +176,7 @@ export default function AuthGate() {
       });
       const body = await readResponse(response);
       if (!response.ok) {
-        const failure = responseError(body, "Unable to sign in. Please try again.");
-        if (failure.code === "EMAIL_NOT_VERIFIED") {
-          setMode("verify");
-          setNotice("Verify your email before signing in. We can send a fresh link.");
-        } else if (failure.code === "EMAIL_DELIVERY_FAILED") {
-          setMode("verify");
-          setNotice(
-            "Your account was created, but the verification email could not be delivered. Fix the email sender settings, then request a new link.",
-          );
-        } else {
-          setError(failure.message);
-        }
-        return;
-      }
-
-      if (mode === "signup") {
-        setMode("verify");
-        setNotice("Account created. Check your inbox for a verification link.");
+        setError(responseError(body, "Unable to sign in. Please try again.").message);
         return;
       }
 
@@ -253,33 +235,6 @@ export default function AuthGate() {
     } finally {
       window.clearTimeout(timer);
       setDemoBusy(null);
-    }
-  }
-
-  async function resendVerification() {
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      const response = await fetch(`${API_URL}/auth/resend-verification`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email }),
-      });
-      const body = await readResponse(response);
-      if (!response.ok) {
-        setError(responseError(body, "Could not request a verification email.").message);
-      } else {
-        setNotice(
-          typeof body.message === "string"
-            ? body.message
-            : "If an unverified account exists, a link has been sent.",
-        );
-      }
-    } catch {
-      setError("Could not reach SyncSpace. Check that the server is running.");
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -387,10 +342,6 @@ export default function AuthGate() {
           </div>
 
           <div className="auth-divider"><span>or continue with email</span></div>
-          <a className="auth-google" href={`${API_URL}/auth/google`}>
-            <span aria-hidden="true">G</span>
-            Continue with Google
-          </a>
 
           <form className="auth-form" onSubmit={submit}>
             <label>
@@ -471,30 +422,14 @@ export default function AuthGate() {
         </Link>
         <p className="auth-eyebrow">YOUR SHARED WORKSPACE</p>
         <h1 id="auth-title">
-          {mode === "signup"
-            ? "Create your account"
-            : mode === "verify"
-              ? "Verify your email"
-              : "Welcome back"}
+          {mode === "signup" ? "Create your account" : "Welcome back"}
         </h1>
         <p className="auth-description">
           {mode === "signup"
             ? "Sign up to start collaborating."
-            : mode === "verify"
-              ? "Check your inbox, or request another verification link."
-              : "Sign in to continue to your workspace."}
+            : "Sign in to continue to your workspace."}
         </p>
 
-        {mode !== "verify" && (
-          <>
-            <a
-              className="auth-google"
-              href={`${API_URL}/auth/google`}
-            >
-              <span aria-hidden="true">G</span>
-              Continue with Google
-            </a>
-            <div className="auth-divider"><span>or continue with email</span></div>
             <form className="auth-form" onSubmit={submit}>
               {mode === "signup" && (
                 <label>
@@ -569,38 +504,6 @@ export default function AuthGate() {
                 {mode === "signup" ? "Sign in" : "Create an account"}
               </button>
             </p>
-          </>
-        )}
-
-        {mode === "verify" && (
-          <div className="auth-form">
-            <label>
-              Email
-              <input
-                autoComplete="email"
-                maxLength={254}
-                required
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-              />
-            </label>
-            <button
-              className="auth-submit"
-              type="button"
-              disabled={busy || !email}
-              onClick={() => void resendVerification()}
-            >
-              {busy ? "Please wait…" : "Resend verification email"}
-            </button>
-            <p className="auth-switch">
-              Already verified?{" "}
-              <button type="button" onClick={() => { setMode("login"); setNotice(""); }}>
-                Return to sign in
-              </button>
-            </p>
-          </div>
-        )}
 
         {notice && <p className="auth-notice" role="status">{notice}</p>}
         {error && <p className="auth-error" role="alert">{error}</p>}

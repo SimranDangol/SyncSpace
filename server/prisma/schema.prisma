@@ -21,9 +21,7 @@ model User {
   displayName        String                   @map("display_name")
   email              String?                  @unique
   passwordHash       String?                  @map("password_hash")
-  emailVerifiedAt    DateTime?                @map("email_verified_at") @db.Timestamptz(6)
   createdAt          DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
-  verificationTokens EmailVerificationToken[]
   ownedDocuments     Document[]               @relation("DocumentOwner")
   memberships        DocumentMember[]
   createdBranches    DocumentBranch[]          @relation("BranchCreator")
@@ -126,16 +124,4 @@ model AuditLog {
 
   @@index([documentId, createdAt])
   @@map("audit_log")
-}
-
-model EmailVerificationToken {
-  id        String   @id @default(uuid()) @db.Uuid
-  tokenHash String   @unique @map("token_hash") @db.Text
-  userId    String   @map("user_id") @db.Uuid
-  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
-  @@map("email_verification_tokens")
 }
