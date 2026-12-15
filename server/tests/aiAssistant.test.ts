@@ -1,6 +1,3 @@
-process.env.DATABASE_URL ??= "postgresql://user:password@localhost:5432/syncspace_test";
-process.env.JWT_SECRET ??= "test-secret-that-is-at-least-32-chars!!";
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
@@ -10,7 +7,10 @@ import {
 
 test("localSummary joins the first sentence of each paragraph", () => {
   assert.equal(
-    localSummary(["First sentence. Second one.", "Another opening here. More follows."]),
+    localSummary([
+      "First sentence. Second one.",
+      "Another opening here. More follows.",
+    ]),
     "First sentence. Another opening here.",
   );
 });
@@ -44,16 +44,16 @@ test("localSuggestions turns TODO lines into follow-ups", () => {
 
 test("localSuggestions title-cases a short opening line", () => {
   const suggestions = localSuggestions(["my heading"]);
-  assert.ok(
-    suggestions.some((suggestion) => suggestion.text === "My Heading"),
-  );
+  assert.ok(suggestions.some((suggestion) => suggestion.text === "My Heading"));
 });
 
 test("localSuggestions suggests a key point for long paragraphs", () => {
   const long = `${"word ".repeat(90).trim()}.`;
   const suggestions = localSuggestions([long]);
   assert.ok(
-    suggestions.some((suggestion) => suggestion.reason.includes("Long paragraph")),
+    suggestions.some((suggestion) =>
+      suggestion.reason.includes("Long paragraph"),
+    ),
   );
 });
 

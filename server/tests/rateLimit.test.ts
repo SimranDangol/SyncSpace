@@ -1,5 +1,3 @@
-process.env.DATABASE_URL ??= "postgresql://user:password@localhost:5432/syncspace_test";
-process.env.JWT_SECRET ??= "test-secret-that-is-at-least-32-chars!!";
 
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
