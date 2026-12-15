@@ -13,9 +13,7 @@ SyncSpace is a collaborative document editor built with Next.js, Tiptap, Yjs, an
 
 <img src="docs/screenshots/editor.png" alt="SyncSpace collaborative editor with live presence" width="640">
 
-**Proof, not promises:** 57/57 automated tests pass · 100% Yjs state match at 50 simultaneous clients (local load probe, ~1.35 s avg sync) · 0 viewer permission bypasses in live-WebSocket tests. Details: [Metrics & KPIs](docs/METRICS.md) · [test results](#checks) · [design rationale](docs/DESIGN.md) · [diagrams](docs/DIAGRAMS.md) · [reflection](docs/REFLECTION.md).
-
-**Contact:** GitHub [@SimranDangol](https://github.com/SimranDangol)
+**Proof, not promises:** 57/57 automated tests pass · 100% Yjs state match at 50 simultaneous clients (local load probe, ~1.35 s avg sync) · 0 viewer permission bypasses in live-WebSocket tests. Details: [Metrics & KPIs](docs/METRICS.md) · [test results](#test-results-and-load-probe) · [design rationale](docs/DESIGN.md) · [diagrams](docs/DIAGRAMS.md) · [reflection](docs/REFLECTION.md).
 
 ## What you can try
 
@@ -86,6 +84,47 @@ Yjs merges concurrent edits, but it does not decide whether a user is authorized
 - Comment anchors store the paragraph text at posting time. They do not follow later edits to that paragraph. Mentions show in-app ("Mentions you") and are also emailed when Resend is configured and the member has an email address; there are no push notifications.
 - The assistant uses Gemini when `GEMINI_API_KEY` is configured on the server, otherwise it runs a clearly labelled local analysis (extractive summary plus rule-based suggestions).
 
+## Test results and load probe
+
+### Test results (latest full run)
+
+| Check | Result |
+| --- | --- |
+| Web unit tests (`web/`, `pnpm test`) | 21/21 pass |
+| Server unit + integration tests (`server/`, `pnpm test`) | 36/36 pass |
+| Web lint + production build | Pass |
+| Server typecheck + production build | Pass |
+| Browser e2e: offline branch demotion → private-copy recovery (`web/scripts/branch-demotion-browser-e2e.mjs`) | PASS (real Edge UI, screenshot above) |
+| Responsive check 1440/768/390px (`web/scripts/responsive-check.mjs`) | PASS — no horizontal overflow |
+
+Server tests read env from `server/.env` (see Run locally below); there are no hard-coded test secrets or localhost fallbacks in application code.
+
+| Server test run (36/36) | Web test run (21/21) |
+| --- | --- |
+| ![Server test results: 36 pass, 0 fail](docs/screenshots/test-results-server.png) | ![Web test results: 21 pass, 0 fail](docs/screenshots/test-results-web.png) |
+
+### Load probe (honest numbers)
+
+`web/scripts/load-probe.mts` opens batches of simultaneous clients against the shared demo document, measures time to the synced state, and verifies identical Yjs state vectors. It is read-only. Run it (with the server running) via:
+
+```sh
+cd server
+API_URL=http://localhost:1234 WS_URL=ws://localhost:1234/collaboration pnpm exec tsx ../web/scripts/load-probe.mts
+```
+
+(PowerShell: set `$env:API_URL` and `$env:WS_URL` first, then run the same command without the prefix.)
+
+Measured 14 Dec 2026 on a local Windows machine, server on localhost, Postgres via a remote Supabase pooler (two runs at 50 clients):
+
+| Clients | Sync time min/avg/max (first run) | Second run @50 | States match |
+| --- | --- | --- | --- |
+| 5 | 351/869/1007 ms | — | yes |
+| 10 | 347/689/1045 ms | — | yes |
+| 25 | 679/911/1113 ms | — | yes |
+| 50 | 983/1350/1696 ms | 965/1272/1649 ms | yes |
+
+This is a local-machine probe, not a production benchmark: hosted free-tier latency will be higher, and scaling beyond one server still needs shared pub/sub.
+
 ## Run locally
 
 Requirements: Node.js, pnpm, and a PostgreSQL database.
@@ -128,42 +167,3 @@ pnpm typecheck
 ```
 
 Server tests cover Yjs text extraction and sentence splitting, the assistant's local analysis rules, rate-limit keys/windows, and access-token verification, plus API and live-WebSocket permission integration tests (viewer edit rejected, owner-only role change and delete, removed member gets 403, full audit endpoint, Postgres persistence round-trip). The integration tests clean up their own fixtures and skip when no database is reachable. See [docs/DESIGN.md](docs/DESIGN.md) for how permissions, offline recovery, branching, and history work — and where the design breaks.
-
-### Test results (latest full run)
-
-| Check | Result |
-| --- | --- |
-| Web unit tests (`web/`, `pnpm test`) | 21/21 pass |
-| Server unit + integration tests (`server/`, `pnpm test`) | 36/36 pass |
-| Web lint + production build | Pass |
-| Server typecheck + production build | Pass |
-| Browser e2e: offline branch demotion → private-copy recovery (`web/scripts/branch-demotion-browser-e2e.mjs`) | PASS (real Edge UI, screenshot above) |
-| Responsive check 1440/768/390px (`web/scripts/responsive-check.mjs`) | PASS — no horizontal overflow |
-
-Server tests read env from `server/.env` (see Run locally above); there are no hard-coded test secrets or localhost fallbacks in application code.
-
-| Server test run (36/36) | Web test run (21/21) |
-| --- | --- |
-| ![Server test results: 36 pass, 0 fail](docs/screenshots/test-results-server.png) | ![Web test results: 21 pass, 0 fail](docs/screenshots/test-results-web.png) |
-
-### Load probe (honest numbers)
-
-`web/scripts/load-probe.mts` opens batches of simultaneous clients against the shared demo document, measures time to the synced state, and verifies identical Yjs state vectors. It is read-only. Run it (with the server running) via:
-
-```sh
-cd server
-API_URL=http://localhost:1234 WS_URL=ws://localhost:1234/collaboration pnpm exec tsx ../web/scripts/load-probe.mts
-```
-
-(PowerShell: set `$env:API_URL` and `$env:WS_URL` first, then run the same command without the prefix.)
-
-Measured 14 Dec 2026 on a local Windows machine, server on localhost, Postgres via a remote Supabase pooler (two runs at 50 clients):
-
-| Clients | Sync time min/avg/max (first run) | Second run @50 | States match |
-| --- | --- | --- | --- |
-| 5 | 351/869/1007 ms | — | yes |
-| 10 | 347/689/1045 ms | — | yes |
-| 25 | 679/911/1113 ms | — | yes |
-| 50 | 983/1350/1696 ms | 965/1272/1649 ms | yes |
-
-This is a local-machine probe, not a production benchmark: hosted free-tier latency will be higher, and scaling beyond one server still needs shared pub/sub.
