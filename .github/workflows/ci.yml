@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    env:
+      # Dummy values so config validation passes in CI. These are NOT real
+      # credentials: unit tests never connect, and the DB integration tests
+      # skip themselves when no database is reachable (run those locally).
+      NODE_ENV: test
+      PORT: "1234"
+      CORS_ORIGIN: http://localhost:3000
+      APP_URL: http://localhost:3000
+      EMAIL_FROM: "SyncSpace <onboarding@resend.dev>"
+      DATABASE_URL: postgresql://user:password@localhost:5432/syncspace_test
+      JWT_SECRET: ci-only-dummy-secret-not-for-production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: server/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    env:
+      # Build-time public URLs for CI only; production values are set in the
+      # Vercel dashboard.
+      NEXT_PUBLIC_API_URL: http://localhost:1234
+      NEXT_PUBLIC_WS_URL: ws://localhost:1234/collaboration
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm lint
+      - run: pnpm build
