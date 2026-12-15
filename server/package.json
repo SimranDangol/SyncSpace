@@ -12,7 +12,7 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "db:baseline:existing": "prisma migrate resolve --applied 0_init",
     "db:seed": "prisma db seed",
-    "test": "tsx --test tests/documentText.test.ts tests/aiAssistant.test.ts tests/rateLimit.test.ts tests/token.test.ts"
+    "test": "tsx --test tests/documentText.test.ts tests/aiAssistant.test.ts tests/rateLimit.test.ts tests/token.test.ts tests/api.test.ts tests/syncPermissions.test.ts tests/branchDemotion.test.ts"
   },
   "dependencies": {
     "@hocuspocus/extension-database": "^4.10.0",
@@ -24,7 +24,6 @@
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.6",
-    "google-auth-library": "^11.4.0",
     "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
     "pg": "^8.23.1",
@@ -33,13 +32,18 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@hocuspocus/provider": "^4.10.0",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
+    "@types/supertest": "^7.2.1",
+    "fake-indexeddb": "^6.2.9",
     "prisma": "^7.10.1",
+    "supertest": "^7.3.2",
     "tsx": "^4.23.16",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "y-indexeddb": "^9.0.12"
   }
 }
