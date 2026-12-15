@@ -102,13 +102,15 @@ async function geminiAssistant(
 
   try {
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.geminiModel)}:generateContent?key=${encodeURIComponent(apiKey)}`,
       {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.4, responseMimeType: "application/json" },
+          // No temperature: Gemini 3.x deprecates sampling parameters
+          // (supplied values are ignored today and rejected later).
+          generationConfig: { responseMimeType: "application/json" },
         }),
       },
     );
@@ -117,13 +119,20 @@ async function geminiAssistant(
       // log a bounded slice so the cause is visible in host logs without
       // ever logging the key itself.
       const detail = (await response.text().catch(() => "")).slice(0, 400);
-      logger.error("Gemini assistant request failed", { status: response.status, detail });
+      logger.error("Gemini assistant request failed", {
+        status: response.status,
+        model: config.geminiModel,
+        detail,
+      });
       return null;
     }
     const body = (await response.json()) as {
-      candidates?: { content?: { parts?: { text?: string }[] } }[];
+      candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
     };
-    const raw = body.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+    // Thinking-capable models may emit thought parts before the answer;
+    // concatenate only the visible text parts.
+    const parts = body.candidates?.[0]?.content?.parts ?? [];
+    const raw = parts.filter((part) => !part.thought).map((part) => part.text ?? "").join("");
     const parsed = JSON.parse(raw) as {
       summary?: unknown;
       suggestions?: unknown;
