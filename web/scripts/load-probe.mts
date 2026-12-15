@@ -7,11 +7,12 @@
  * is read-only: it never edits the document.
  *
  * Usage (from the server folder so tsx resolves):
- *   pnpm exec tsx ../web/scripts/load-probe.mts
+ *   API_URL=http://localhost:1234 WS_URL=ws://localhost:1234/collaboration \
+ *     pnpm exec tsx ../web/scripts/load-probe.mts
  *
- * Environment:
- *   API_URL  REST base URL (default http://localhost:1234)
- *   WS_URL   collaboration WebSocket URL (default ws://localhost:1234/collaboration)
+ * Environment (both required, no defaults):
+ *   API_URL  REST base URL
+ *   WS_URL   collaboration WebSocket URL
  *   COUNTS   comma-separated client counts (default 5,10,25,50)
  */
 import {
@@ -20,13 +21,18 @@ import {
 } from "@hocuspocus/provider";
 import * as Y from "yjs";
 
-const API_URL = (process.env.API_URL?.trim() || "http://localhost:1234").replace(/\/+$/, "");
-const WS_URL = process.env.WS_URL?.trim() || "ws://localhost:1234/collaboration";
+const API_URL: string = process.env.API_URL?.trim().replace(/\/+$/, "") ?? "";
+if (!API_URL) throw new Error("Set API_URL before running the load probe.");
+const WS_URL: string = process.env.WS_URL?.trim() ?? "";
+if (!WS_URL) throw new Error("Set WS_URL before running the load probe.");
 const DOCUMENT_NAME = "syncspace-demo";
-const COUNTS = (process.env.COUNTS?.trim() || "5,10,25,50")
+const countsEnv = process.env.COUNTS?.trim() ?? "";
+if (!countsEnv) throw new Error("Set COUNTS (comma-separated client counts, e.g. 5,10,25,50) before running the load probe.");
+const COUNTS = countsEnv
   .split(",")
   .map((value) => Number.parseInt(value, 10))
   .filter((value) => Number.isInteger(value) && value > 0);
+if (COUNTS.length === 0) throw new Error("COUNTS must contain at least one positive client count.");
 const BATCH_TIMEOUT_MS = 30_000;
 
 type ClientResult = {
