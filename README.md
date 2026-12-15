@@ -44,7 +44,7 @@ server/    Express API + Hocuspocus WebSocket sync server
 Postgres   Users, documents, memberships, and persisted Yjs state
 ```
 
-![SyncSpace system architecture](docs/system-architecture.svg)
+<img src="docs/system-architecture.svg" alt="SyncSpace system architecture" width="720">
 
 - **Frontend:** Next.js (TypeScript), Tiptap, Yjs, and `y-indexeddb` for browser-side persistence.
 - **Backend:** A standalone Node.js + Express process serves the REST API and Hocuspocus WebSocket endpoint at `/collaboration`. Keeping WebSockets outside serverless routes lets the sync server hold connections open.
