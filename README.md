@@ -157,7 +157,3 @@ This is a local-machine probe, not a production benchmark: hosted free-tier late
 - Version snapshots are full Yjs state copies kept in Postgres (saved automatically after branch merges); the version History panel is not shown in the current UI.
 - Comment anchors store the paragraph text at posting time. They do not follow later edits to that paragraph. Mentions show in-app ("Mentions you") and are also emailed when Resend is configured and the member has an email address; there are no push notifications.
 - The assistant uses Gemini when `GEMINI_API_KEY` is configured on the server, otherwise it runs a clearly labelled local analysis (extractive summary plus rule-based suggestions).
-
-## Next
-
-Record the 90-second walkthrough video, add its link to the Demo section above, and verify the flow from a separate browser/device before sharing the demo.
