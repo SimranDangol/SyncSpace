@@ -56,6 +56,26 @@ Postgres   Users, documents, memberships, and persisted Yjs state
 
 Yjs merges concurrent edits, but it does not decide whether a user is authorized to edit. SyncSpace handles authorization on the server and includes client recovery for local edits that cannot be accepted after access changes: preserve a private copy before clearing stale local state, then reload the server's document. Automated tests cover offline recovery and reload scenarios.
 
+## Documentation
+
+- [Design note](docs/DESIGN.md) — permissions, offline recovery, branching, history, limits, and why each technology was chosen.
+- [Metrics & KPIs](docs/METRICS.md) — how success/failure is measured, current baselines (load probe, test counts), and improvement areas ranked by metric.
+- [Diagrams](docs/DIAGRAMS.md) — system context, ERD, component/class diagram, and sequence diagrams (live sync, offline recovery, branch merge).
+- [Reflection](docs/REFLECTION.md) — what went well, bugs the tests found, decisions revisited, and what would be designed differently.
+
+## Limits and tradeoffs
+
+- This is a demo, not a production-ready document platform.
+- The API and WebSocket sync share one backend process, so they cannot scale independently; multi-instance synchronization would need shared coordination/pub-sub.
+- Hosting on free tiers may sleep or pause after inactivity. Wake services and test the public link before showing it.
+- Demo identities and shared sample content are public; do not use them for private documents.
+- Access tokens are kept in `sessionStorage`, so any script running in the page can read them (XSS exposure). That is acceptable for the public demo identities, not for production accounts.
+- Branch merge appends the selected branch paragraphs to main and never deletes or overwrites main content. Conflict detection is paragraph-level, based on the text captured when the branch was created; it is not a semantic diff.
+- The activity feed reads user-visible audit events written by the server. Editing is grouped server-side into one entry per person per document per five minutes, not logged per keystroke, and events created before the visibility flag was added are not shown. Members can also open the full technical audit trail (`GET /documents/:id/audit`, shown in the Sync Lab).
+- Version snapshots are full Yjs state copies kept in Postgres (saved automatically after branch merges); the version History panel is not shown in the current UI.
+- Comment anchors store the paragraph text at posting time. They do not follow later edits to that paragraph. Mentions show in-app ("Mentions you") and are also emailed when Resend is configured and the member has an email address; there are no push notifications.
+- The assistant uses Gemini when `GEMINI_API_KEY` is configured on the server, otherwise it runs a clearly labelled local analysis (extractive summary plus rule-based suggestions).
+
 ## Run locally
 
 Requirements: Node.js, pnpm, and a PostgreSQL database.
@@ -137,23 +157,3 @@ Measured 14 Dec 2026 on a local Windows machine, server on localhost, Postgres v
 | 50 | 983/1350/1696 ms | 965/1272/1649 ms | yes |
 
 This is a local-machine probe, not a production benchmark: hosted free-tier latency will be higher, and scaling beyond one server still needs shared pub/sub.
-
-## Documentation
-
-- [Design note](docs/DESIGN.md) — permissions, offline recovery, branching, history, limits, and why each technology was chosen.
-- [Metrics & KPIs](docs/METRICS.md) — how success/failure is measured, current baselines (load probe, test counts), and improvement areas ranked by metric.
-- [Diagrams](docs/DIAGRAMS.md) — system context, ERD, component/class diagram, and sequence diagrams (live sync, offline recovery, branch merge).
-- [Reflection](docs/REFLECTION.md) — what went well, bugs the tests found, decisions revisited, and what would be designed differently.
-
-## Limits and tradeoffs
-
-- This is a demo, not a production-ready document platform.
-- The API and WebSocket sync share one backend process, so they cannot scale independently; multi-instance synchronization would need shared coordination/pub-sub.
-- Hosting on free tiers may sleep or pause after inactivity. Wake services and test the public link before showing it.
-- Demo identities and shared sample content are public; do not use them for private documents.
-- Access tokens are kept in `sessionStorage`, so any script running in the page can read them (XSS exposure). That is acceptable for the public demo identities, not for production accounts.
-- Branch merge appends the selected branch paragraphs to main and never deletes or overwrites main content. Conflict detection is paragraph-level, based on the text captured when the branch was created; it is not a semantic diff.
-- The activity feed reads user-visible audit events written by the server. Editing is grouped server-side into one entry per person per document per five minutes, not logged per keystroke, and events created before the visibility flag was added are not shown. Members can also open the full technical audit trail (`GET /documents/:id/audit`, shown in the Sync Lab).
-- Version snapshots are full Yjs state copies kept in Postgres (saved automatically after branch merges); the version History panel is not shown in the current UI.
-- Comment anchors store the paragraph text at posting time. They do not follow later edits to that paragraph. Mentions show in-app ("Mentions you") and are also emailed when Resend is configured and the member has an email address; there are no push notifications.
-- The assistant uses Gemini when `GEMINI_API_KEY` is configured on the server, otherwise it runs a clearly labelled local analysis (extractive summary plus rule-based suggestions).
