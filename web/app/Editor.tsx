@@ -475,6 +475,7 @@ function CollaborativeDocument({
 
   useEffect(() => {
     let activeProvider: HocuspocusProvider | null = null;
+    let reauthAttempts = 0;
     const startDisconnected = hasSavedManualDisconnect(documentName);
     manuallyDisconnectedRef.current = startDisconnected;
     const websocketProvider = new HocuspocusProviderWebsocket({
@@ -486,7 +487,21 @@ function CollaborativeDocument({
       name: documentName,
       token,
       document,
+      onClose: () => {
+        // The server closes the document connection in-band on role
+        // changes without closing the socket; the provider then marks
+        // itself unauthenticated but never re-authenticates by itself, so
+        // this session would keep its stale scope forever (e.g. a demoted
+        // editor staying writable). Re-authenticate on the open socket so
+        // the fresh role applies; bounded so a server that keeps closing
+        // cannot loop this. authenticate() no-ops when the socket is
+        // disconnected (manual Sync Lab disconnect) or detached.
+        if (reauthAttempts >= 3) return;
+        reauthAttempts += 1;
+        void activeProvider?.authenticate();
+      },
       onAuthenticated: ({ scope }) => {
+        reauthAttempts = 0;
         const readOnly = scope === "readonly";
         isReadOnlyRef.current = readOnly;
         setIsReadOnly(readOnly);

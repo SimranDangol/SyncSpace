@@ -423,13 +423,23 @@ function BranchCompare({
   }, [document]);
 
   useEffect(() => {
+    let reauthAttempts = 0;
     const websocketProvider = new HocuspocusProviderWebsocket({ url: COLLABORATION_URL });
     const branchProvider = new HocuspocusProvider({
       websocketProvider,
       name: branch.documentName,
       token,
       document,
+      onClose: () => {
+        // Same in-band server close as the main editor on role changes:
+        // re-authenticate on the open socket (bounded) so the branch
+        // picks up its fresh scope instead of keeping a stale one.
+        if (reauthAttempts >= 3) return;
+        reauthAttempts += 1;
+        void branchProvider.authenticate();
+      },
       onAuthenticated: ({ scope }) => {
+        reauthAttempts = 0;
         const readOnlyScope = scope === "readonly";
         scopeRef.current = readOnlyScope ? "readonly" : "writable";
         setBranchReadOnly(readOnlyScope);
