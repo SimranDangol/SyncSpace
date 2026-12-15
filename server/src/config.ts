@@ -12,9 +12,9 @@ const envSchema = z.object({
   DATABASE_URL: z.string().url(),
   JWT_SECRET: z.string().min(32),
   APP_URL: z.string().url(),
-  RESEND_API_KEY: z.string().optional(),
+  RESEND_API_KEY: z.string().trim().optional(),
   EMAIL_FROM: z.string().trim().min(3),
-  GEMINI_API_KEY: z.string().optional(),
+  GEMINI_API_KEY: z.string().trim().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

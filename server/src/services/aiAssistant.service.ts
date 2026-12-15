@@ -102,7 +102,7 @@ async function geminiAssistant(
 
   try {
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
       {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -113,7 +113,11 @@ async function geminiAssistant(
       },
     );
     if (!response.ok) {
-      logger.error("Gemini assistant request failed", { status: response.status });
+      // Google's error body names the reason (invalid key, quota, model);
+      // log a bounded slice so the cause is visible in host logs without
+      // ever logging the key itself.
+      const detail = (await response.text().catch(() => "")).slice(0, 400);
+      logger.error("Gemini assistant request failed", { status: response.status, detail });
       return null;
     }
     const body = (await response.json()) as {
@@ -124,7 +128,10 @@ async function geminiAssistant(
       summary?: unknown;
       suggestions?: unknown;
     };
-    if (typeof parsed.summary !== "string") return null;
+    if (typeof parsed.summary !== "string") {
+      logger.warn("Gemini assistant returned no summary field", { rawLength: raw.length });
+      return null;
+    }
     const suggestions: AssistantSuggestion[] = Array.isArray(parsed.suggestions)
       ? parsed.suggestions
           .filter(
