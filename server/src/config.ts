@@ -15,6 +15,7 @@ const envSchema = z.object({
   RESEND_API_KEY: z.string().trim().optional(),
   EMAIL_FROM: z.string().trim().min(3),
   GEMINI_API_KEY: z.string().trim().optional(),
+  GEMINI_MODEL: z.string().trim().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -41,4 +42,8 @@ export const config = Object.freeze({
   resendApiKey: parsed.data.RESEND_API_KEY,
   emailFrom: parsed.data.EMAIL_FROM,
   geminiApiKey: parsed.data.GEMINI_API_KEY,
+  // gemini-2.5-flash was shut down for new projects on 2026-12-01 (404);
+  // its Google-recommended replacement is gemini-3.5-flash-lite. Override
+  // with GEMINI_MODEL when Google retires this one too.
+  geminiModel: parsed.data.GEMINI_MODEL || "gemini-3.5-flash-lite",
 });
