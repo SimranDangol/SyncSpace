@@ -2,13 +2,14 @@
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { after, describe, test } from "node:test";
+import { after, before, describe, test } from "node:test";
 import request from "supertest";
 import * as Y from "yjs";
 import { createApp } from "../src/app.js";
 import { createAccessToken } from "../src/auth/token.js";
 import { fetchDocumentState, storeDocumentState } from "../src/database.js";
 import { prisma } from "../src/lib/prisma.js";
+import { initializeDatabase } from "../src/services/database.service.js";
 
 // API integration tests run against the configured Postgres database and
 // clean up their own fixtures. Without a reachable database they skip.
@@ -44,6 +45,12 @@ async function cleanupFixtures(): Promise<void> {
 }
 
 describe("documents API (integration)", { skip }, () => {
+  before(async () => {
+    // Seed demo identities so a fresh CI database works without relying on
+    // another test file (or a long-running server) having seeded first.
+    await initializeDatabase();
+  });
+
   test("fixtures: owner login, temp document, editor + viewer members", async () => {
     const login = await request(app)
       .post("/auth/demo-login")

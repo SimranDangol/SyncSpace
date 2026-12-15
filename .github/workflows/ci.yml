@@ -23,7 +23,7 @@ jobs:
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s
           --health-timeout 5s
-          --health-retries: 10
+          --health-retries 10
     env:
       # Ephemeral CI-only database (service above) and dummy secrets. These
       # are NOT real credentials and exist only for this workflow run. The
@@ -48,6 +48,11 @@ jobs:
           cache: pnpm
           cache-dependency-path: server/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      # The branch demotion test dynamically imports web/app/privateRecovery.ts,
+      # which resolves y-indexeddb from web/node_modules.
+      - name: Install web dependencies (for web module imported by server test)
+        working-directory: web
+        run: pnpm install --frozen-lockfile
       - run: pnpm db:migrate:deploy
       - run: pnpm typecheck
       - run: pnpm test
