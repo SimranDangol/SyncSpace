@@ -10,8 +10,10 @@ services:
     plan: free
     branch: main
     rootDir: server
-    buildCommand: "corepack enable && pnpm install && pnpm db:migrate:deploy && pnpm build"
-    startCommand: "pnpm start"
+    # corepack enable cannot write symlinks on Render (/usr/bin is read-only),
+    # so pnpm is fetched via npx for the build; the server runs with plain node.
+    buildCommand: "npx --yes pnpm@10.11.1 install --frozen-lockfile && npx --yes pnpm@10.11.1 db:migrate:deploy && npx --yes pnpm@10.11.1 build"
+    startCommand: "node dist/index.js"
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
