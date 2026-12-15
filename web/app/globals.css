@@ -82,7 +82,6 @@ button {
   line-height: 1.6;
 }
 
-.auth-google,
 .auth-submit {
   width: 100%;
   min-height: 46px;
@@ -99,19 +98,9 @@ button {
   cursor: pointer;
 }
 
-.auth-google:hover {
-  background: #f8faf7;
-}
-
-.auth-google:disabled,
 .auth-submit:disabled {
   cursor: wait;
   opacity: .65;
-}
-
-.auth-google span {
-  font-size: 17px;
-  font-weight: 600;
 }
 
 .auth-divider {
@@ -1235,6 +1224,19 @@ button {
 
   .sync-lab-controls {
     grid-template-columns: 1fr;
+  }
+}
+
+.sync-lab-audit {
+  margin-top: 14px;
+
+  > summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  .activity-log {
+    margin-top: 12px;
   }
 }
 
@@ -2516,7 +2518,7 @@ body {
   font-size: 12px;
 }
 
-/* Auth card (signup / verify modes) follows the navy theme */
+/* Auth card (sign-in / signup modes) follows the navy theme */
 .auth-page {
   background:
     radial-gradient(ellipse at 50% 0%, rgb(15 118 110 / 22%), transparent 40rem),
@@ -3707,5 +3709,52 @@ h3 {
     bottom: auto;
     transform: none;
     justify-content: flex-start;
+  }
+}
+
+/* Responsive polish: stack branch compare earlier (tablets included) and
+   let compare/workspace headings wrap instead of clipping on phones. */
+@media (max-width: 900px) {
+  .branch-compare-grid,
+  .side-drawer .branch-compare-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .branch-compare-heading {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .branch-compare-heading h3 {
+    flex: 1 1 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .branch-compare-actions {
+    flex-wrap: wrap;
+  }
+
+  .workspace-heading-row {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .workspace-heading-row h2 {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .documents-table {
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 480px) {
+  .workspace-heading-row h2 {
+    font-size: 26px;
   }
 }
