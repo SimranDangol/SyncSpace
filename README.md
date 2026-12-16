@@ -8,16 +8,16 @@ SyncSpace is a collaborative document editor built with Next.js, Tiptap, Yjs, an
 
 ## Demo
 
-- **Live app:** [sync-space-sigma-pink.vercel.app](https://sync-space-sigma-pink.vercel.app/) — no signup needed: on the sign-in screen click **Alice, owner** (or Bo, editor / Sam, viewer) to enter the shared demo room.
-- **Backend health check:** [syncspace-api-asww.onrender.com/health](https://syncspace-api-asww.onrender.com/health)
-
-<sub>Free-tier backend may take ~50 seconds to wake on the first request after being idle.</sub>
-
-**Watch the 3-minute demo:**
+### Watch the 3-minute demo
 
 [![Watch the SyncSpace demo video — live collaboration, offline editing and permission recovery](docs/screenshots/demo-video-poster.jpg)](https://drive.google.com/file/d/1RqXw5UVbl54vIa5Lwijl5KeZNnjbqsKQ/view?usp=sharing)
 
 <img src="docs/screenshots/editor.png" alt="SyncSpace editor: the shared Project notes document, saved and synced while signed in as Alice, owner" width="720">
+
+- **Live app:** [sync-space-sigma-pink.vercel.app](https://sync-space-sigma-pink.vercel.app/) — no signup needed: on the sign-in screen click **Alice, owner** (or Bo, editor / Sam, viewer) to enter the shared demo room.
+- **Backend health check:** [syncspace-api-asww.onrender.com/health](https://syncspace-api-asww.onrender.com/health)
+
+<sub>Free-tier backend may take ~50 seconds to wake on the first request after being idle.</sub>
 
 **Proof, not promises:** 57/57 automated tests pass · 100% Yjs state match at 50 simultaneous clients (local load probe, ~1.35 s avg sync) · 0 viewer permission bypasses in live-WebSocket tests. Details: [Metrics & KPIs](docs/METRICS.md) · [test results](#test-results-and-load-probe) · [design rationale](docs/DESIGN.md) · [diagrams](docs/DIAGRAMS.md) · [reflection](docs/REFLECTION.md).
 
