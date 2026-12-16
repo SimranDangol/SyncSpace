@@ -15,11 +15,9 @@ SyncSpace is a collaborative document editor built with Next.js, Tiptap, Yjs, an
 
 **Watch the 3-minute demo:**
 
-| [![Watch the SyncSpace demo video](docs/screenshots/demo-video-poster.jpg)](docs/final-video-syncspace.mp4) | ![SyncSpace editor: the shared Project notes document, saved and synced while signed in as Alice, owner](docs/screenshots/editor.png) |
-| --- | --- |
-| **▶ Demo video (3 min) — click to play** | **Editor screenshot** |
+[![▶ Watch the SyncSpace demo video — live collaboration, offline editing and permission recovery](docs/screenshots/demo-video-poster.jpg)](docs/final-video-syncspace.mp4)
 
-![SyncSpace demo video — live collaboration, offline editing and permission recovery](docs/final-video-syncspace.mp4)
+<img src="docs/screenshots/editor.png" alt="SyncSpace editor: the shared Project notes document, saved and synced while signed in as Alice, owner" width="720">
 
 **Proof, not promises:** 57/57 automated tests pass · 100% Yjs state match at 50 simultaneous clients (local load probe, ~1.35 s avg sync) · 0 viewer permission bypasses in live-WebSocket tests. Details: [Metrics & KPIs](docs/METRICS.md) · [test results](#test-results-and-load-probe) · [design rationale](docs/DESIGN.md) · [diagrams](docs/DIAGRAMS.md) · [reflection](docs/REFLECTION.md).
 
