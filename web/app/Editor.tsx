@@ -476,6 +476,33 @@ function CollaborativeDocument({
   useEffect(() => {
     let activeProvider: HocuspocusProvider | null = null;
     let reauthAttempts = 0;
+    let reauthFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+    let effectActive = true;
+    const clearReauthFallback = () => {
+      if (reauthFallbackTimer) {
+        clearTimeout(reauthFallbackTimer);
+        reauthFallbackTimer = null;
+      }
+    };
+    // Last resort when same-socket re-auth stalls or no-ops: a fresh socket
+    // re-authenticates on open, so a role change can never get stuck
+    // showing the previous scope. Skipped while manually disconnected.
+    const forceSocketReconnect = () => {
+      const ws = activeProvider?.configuration.websocketProvider;
+      if (!ws || !effectActive || manuallyDisconnectedRef.current) return;
+      ws.disconnect();
+      setTimeout(() => {
+        if (effectActive && !manuallyDisconnectedRef.current) void ws.connect();
+      }, 100);
+    };
+    const scheduleReauthFallback = () => {
+      clearReauthFallback();
+      reauthFallbackTimer = setTimeout(() => {
+        reauthFallbackTimer = null;
+        if (!effectActive || manuallyDisconnectedRef.current) return;
+        if (activeProvider && !activeProvider.isAuthenticated) forceSocketReconnect();
+      }, 1500);
+    };
     const startDisconnected = hasSavedManualDisconnect(documentName);
     manuallyDisconnectedRef.current = startDisconnected;
     const websocketProvider = new HocuspocusProviderWebsocket({
@@ -496,11 +523,30 @@ function CollaborativeDocument({
         // the fresh role applies; bounded so a server that keeps closing
         // cannot loop this. authenticate() no-ops when the socket is
         // disconnected (manual Sync Lab disconnect) or detached.
-        if (reauthAttempts >= 3) return;
+        //
+        // Only an in-band close on the still-open socket means a role
+        // change: a real socket close (manual disconnect, network drop,
+        // recovery) leaves status disconnected, must stay editable for
+        // offline typing, and re-authenticates on reconnect by itself.
+        if (activeProvider?.configuration.websocketProvider.status !== WebSocketStatus.Connected) {
+          return;
+        }
+        // Fail closed immediately: the fresh role is not known until the
+        // re-auth reply lands, so never keep trusting the stale scope in
+        // between (that window is where a just-demoted editor could
+        // still type after the revoke).
+        isReadOnlyRef.current = true;
+        setIsReadOnly(true);
+        if (reauthAttempts >= 3) {
+          forceSocketReconnect();
+          return;
+        }
         reauthAttempts += 1;
         void activeProvider?.authenticate();
+        scheduleReauthFallback();
       },
       onAuthenticated: ({ scope }) => {
+        clearReauthFallback();
         reauthAttempts = 0;
         const readOnly = scope === "readonly";
         isReadOnlyRef.current = readOnly;
@@ -518,6 +564,7 @@ function CollaborativeDocument({
         }
       },
       onAuthenticationFailed: () => {
+        clearReauthFallback();
         isReadOnlyRef.current = true;
         setIsReadOnly(true);
         if (activeProvider) {
@@ -552,6 +599,8 @@ function CollaborativeDocument({
 
     return () => {
       isActive = false;
+      effectActive = false;
+      clearReauthFallback();
       providerRef.current = null;
       provider.destroy();
       websocketProvider.destroy();
