@@ -100,67 +100,94 @@ async function geminiAssistant(
     documentText,
   ].join("\n");
 
-  try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.geminiModel)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          // No temperature: Gemini 3.x deprecates sampling parameters
-          // (supplied values are ignored today and rejected later).
-          generationConfig: { responseMimeType: "application/json" },
-        }),
-      },
-    );
-    if (!response.ok) {
-      // Google's error body names the reason (invalid key, quota, model);
-      // log a bounded slice so the cause is visible in host logs without
-      // ever logging the key itself.
-      const detail = (await response.text().catch(() => "")).slice(0, 400);
-      logger.error("Gemini assistant request failed", {
-        status: response.status,
-        model: config.geminiModel,
-        detail,
+  // Gemini intermittently answers 503 UNAVAILABLE ("model experiencing
+  // high demand") and 429s under quota spikes. Both are temporary, so
+  // retry with backoff inside the same request before falling back to
+  // local analysis; other statuses (bad key/model) fail immediately.
+  const backoffMs = [800, 2400];
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.geminiModel)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            // No temperature: Gemini 3.x deprecates sampling parameters
+            // (supplied values are ignored today and rejected later).
+            generationConfig: { responseMimeType: "application/json" },
+          }),
+        },
+      );
+      if (!response.ok) {
+        // Google's error body names the reason (invalid key, quota, model);
+        // log a bounded slice so the cause is visible in host logs without
+        // ever logging the key itself.
+        const detail = (await response.text().catch(() => "")).slice(0, 400);
+        const retryable = response.status === 429 || response.status === 503;
+        if (retryable && attempt < 3) {
+          logger.warn("Gemini assistant request retrying after temporary failure", {
+            status: response.status,
+            model: config.geminiModel,
+            attempt,
+            detail,
+          });
+          await new Promise((resolve) => setTimeout(resolve, backoffMs[attempt - 1] ?? 2400));
+          continue;
+        }
+        logger.error("Gemini assistant request failed", {
+          status: response.status,
+          model: config.geminiModel,
+          detail,
+        });
+        return null;
+      }
+      const body = (await response.json()) as {
+        candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
+      };
+      // Thinking-capable models may emit thought parts before the answer;
+      // concatenate only the visible text parts.
+      const parts = body.candidates?.[0]?.content?.parts ?? [];
+      const raw = parts.filter((part) => !part.thought).map((part) => part.text ?? "").join("");
+      const parsed = JSON.parse(raw) as {
+        summary?: unknown;
+        suggestions?: unknown;
+      };
+      if (typeof parsed.summary !== "string") {
+        logger.warn("Gemini assistant returned no summary field", { rawLength: raw.length });
+        return null;
+      }
+      const suggestions: AssistantSuggestion[] = Array.isArray(parsed.suggestions)
+        ? parsed.suggestions
+            .filter(
+              (entry): entry is { text: string; reason: string } =>
+                typeof entry === "object" &&
+                entry !== null &&
+                typeof (entry as { text?: unknown }).text === "string" &&
+                typeof (entry as { reason?: unknown }).reason === "string",
+            )
+            .slice(0, 5)
+            .map((entry) => ({ text: entry.text.trim(), reason: entry.reason.trim() }))
+            .filter((entry) => entry.text.length > 0)
+        : [];
+      return { summary: parsed.summary.trim(), suggestions };
+    } catch (error) {
+      if (attempt < 3) {
+        logger.warn("Gemini assistant request retrying after error", {
+          attempt,
+          reason: error instanceof Error ? error.message : "unknown_error",
+        });
+        await new Promise((resolve) => setTimeout(resolve, backoffMs[attempt - 1] ?? 2400));
+        continue;
+      }
+      logger.error("Gemini assistant failed, falling back to local analysis", {
+        reason: error instanceof Error ? error.message : "unknown_error",
       });
       return null;
     }
-    const body = (await response.json()) as {
-      candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
-    };
-    // Thinking-capable models may emit thought parts before the answer;
-    // concatenate only the visible text parts.
-    const parts = body.candidates?.[0]?.content?.parts ?? [];
-    const raw = parts.filter((part) => !part.thought).map((part) => part.text ?? "").join("");
-    const parsed = JSON.parse(raw) as {
-      summary?: unknown;
-      suggestions?: unknown;
-    };
-    if (typeof parsed.summary !== "string") {
-      logger.warn("Gemini assistant returned no summary field", { rawLength: raw.length });
-      return null;
-    }
-    const suggestions: AssistantSuggestion[] = Array.isArray(parsed.suggestions)
-      ? parsed.suggestions
-          .filter(
-            (entry): entry is { text: string; reason: string } =>
-              typeof entry === "object" &&
-              entry !== null &&
-              typeof (entry as { text?: unknown }).text === "string" &&
-              typeof (entry as { reason?: unknown }).reason === "string",
-          )
-          .slice(0, 5)
-          .map((entry) => ({ text: entry.text.trim(), reason: entry.reason.trim() }))
-          .filter((entry) => entry.text.length > 0)
-      : [];
-    return { summary: parsed.summary.trim(), suggestions };
-  } catch (error) {
-    logger.error("Gemini assistant failed, falling back to local analysis", {
-      reason: error instanceof Error ? error.message : "unknown_error",
-    });
-    return null;
   }
+  return null;
 }
 
 /**

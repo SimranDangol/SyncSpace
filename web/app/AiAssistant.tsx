@@ -44,7 +44,10 @@ export default function AiAssistant({
     setNotice("");
     if (target === "summary") setShowSummary(true);
     else setShowSuggestions(true);
-    if (result) return;
+    // A Gemini result is final for this panel. A local fallback is not:
+    // Gemini answers 503/429 during demand spikes, so let the user
+    // click again to retry instead of forcing a page reload.
+    if (result && result.provider === "gemini") return;
 
     setLoading(true);
     try {
