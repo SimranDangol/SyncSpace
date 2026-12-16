@@ -424,6 +424,35 @@ function BranchCompare({
 
   useEffect(() => {
     let reauthAttempts = 0;
+    let reauthFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+    let effectActive = true;
+    let activeBranchProvider: HocuspocusProvider | null = null;
+    const clearReauthFallback = () => {
+      if (reauthFallbackTimer) {
+        clearTimeout(reauthFallbackTimer);
+        reauthFallbackTimer = null;
+      }
+    };
+    // Last resort when same-socket re-auth stalls or no-ops: a fresh
+    // socket re-authenticates on open, so a role change can never get
+    // stuck showing the previous scope. Skipped during recovery, which
+    // disconnects the socket on purpose.
+    const forceSocketReconnect = () => {
+      const ws = activeBranchProvider?.configuration.websocketProvider;
+      if (!ws || !effectActive || recoveringRef.current) return;
+      ws.disconnect();
+      setTimeout(() => {
+        if (effectActive && !recoveringRef.current) void ws.connect();
+      }, 100);
+    };
+    const scheduleReauthFallback = () => {
+      clearReauthFallback();
+      reauthFallbackTimer = setTimeout(() => {
+        reauthFallbackTimer = null;
+        if (!effectActive || recoveringRef.current) return;
+        if (activeBranchProvider && !activeBranchProvider.isAuthenticated) forceSocketReconnect();
+      }, 1500);
+    };
     const websocketProvider = new HocuspocusProviderWebsocket({ url: COLLABORATION_URL });
     const branchProvider = new HocuspocusProvider({
       websocketProvider,
@@ -434,11 +463,26 @@ function BranchCompare({
         // Same in-band server close as the main editor on role changes:
         // re-authenticate on the open socket (bounded) so the branch
         // picks up its fresh scope instead of keeping a stale one.
-        if (reauthAttempts >= 3) return;
+        // Only an in-band close on the still-open socket means a role
+        // change; a real socket close leaves status disconnected and
+        // re-authenticates on reconnect by itself.
+        if (branchProvider.configuration.websocketProvider.status !== WebSocketStatus.Connected) {
+          return;
+        }
+        // Fail closed immediately: never trust the stale scope while
+        // the fresh role is still being confirmed.
+        scopeRef.current = "readonly";
+        setBranchReadOnly(true);
+        if (reauthAttempts >= 3) {
+          forceSocketReconnect();
+          return;
+        }
         reauthAttempts += 1;
         void branchProvider.authenticate();
+        scheduleReauthFallback();
       },
       onAuthenticated: ({ scope }) => {
+        clearReauthFallback();
         reauthAttempts = 0;
         const readOnlyScope = scope === "readonly";
         scopeRef.current = readOnlyScope ? "readonly" : "writable";
@@ -458,6 +502,7 @@ function BranchCompare({
         }
       },
       onAuthenticationFailed: () => {
+        clearReauthFallback();
         setBranchReadOnly(true);
         scopeRef.current = "readonly";
         if (shouldRecoverOnAuthFailure(hasOfflineEditsRef.current)) {
@@ -475,11 +520,14 @@ function BranchCompare({
         setConnectionStatus(status);
       },
     });
+    activeBranchProvider = branchProvider;
     branchProvider.attach();
     providerRef.current = branchProvider;
     queueMicrotask(() => setProvider(branchProvider));
 
     return () => {
+      effectActive = false;
+      clearReauthFallback();
       providerRef.current = null;
       branchProvider.destroy();
       websocketProvider.destroy();
