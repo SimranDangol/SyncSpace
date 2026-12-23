@@ -85,6 +85,16 @@ The Render backend may sleep and the Supabase project may pause when inactive. C
 
 The demo stores access tokens in `sessionStorage` for simpler cross-origin REST and WebSocket authentication. A production deployment would use a more hardened refresh-token/cookie strategy.
 
+## Next improvements
+
+These are proposed follow-ups, not features currently included in the app:
+
+1. **Automate browser checks in CI.** Run the verified two-user collaboration, role changes, comments, version restore, and offline-recovery flows on each pull request.
+2. **Harden authentication for production.** Replace demo token storage with secure, short-lived sessions and a hardened refresh-token/cookie strategy.
+3. **Improve operational reliability.** Use an always-on backend, add monitoring and database backups, and test recovery from service or database outages.
+4. **Prepare real-time sync to scale.** Add shared pub/sub and distributed connection coordination before running multiple backend instances.
+5. **Expand accessibility and mobile testing.** Check keyboard and screen-reader workflows, and exercise the editor and workspace—not only the landing page—on mobile and tablet sizes.
+
 ## Architecture
 
 <img src="docs/system-architecture.svg" alt="SyncSpace system architecture" width="720">
