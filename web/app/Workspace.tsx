@@ -27,6 +27,15 @@ type ActivityItem = {
 };
 
 type InviteRole = "EDITOR" | "COMMENTER" | "VIEWER";
+type InviteEmailStatus = "sent" | "not_configured" | "failed" | "disabled" | "unavailable";
+
+const inviteEmailNotice: Record<InviteEmailStatus, string> = {
+  sent: "Resend accepted the notification email; check spam if it doesn't arrive.",
+  not_configured: "No email was sent because server email is not configured.",
+  failed: "The member was added, but the notification email failed to send.",
+  disabled: "Email notifications are disabled in this environment.",
+  unavailable: "No email address is available for this account.",
+};
 
 function roleColor(role: string): string {
   const key = role.toLowerCase();
@@ -263,6 +272,7 @@ export default function Workspace({
       });
       const body = (await response.json().catch(() => ({}))) as {
         member?: Member;
+        emailNotificationStatus?: InviteEmailStatus;
         error?: { message?: string };
       };
       if (response.status === 401) {
@@ -273,7 +283,12 @@ export default function Workspace({
         throw new Error(body.error?.message ?? "Could not invite that user.");
       }
       setInviteEmail("");
-      setMemberNotice(`Added ${body.member.displayName} as ${body.member.role.toLowerCase()}.`);
+      const emailNotice = body.emailNotificationStatus
+        ? inviteEmailNotice[body.emailNotificationStatus]
+        : "They can sign in to access the document.";
+      setMemberNotice(
+        `Added ${body.member.displayName} as ${body.member.role.toLowerCase()}. ${emailNotice}`,
+      );
       await loadSelectedDetails(selectedDocId);
       window.dispatchEvent(new Event("syncspace:activity-changed"));
     } catch (inviteError) {
