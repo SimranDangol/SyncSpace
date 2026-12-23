@@ -21,9 +21,9 @@ const dbReady = await prisma
   .catch(() => false);
 const skip = dbReady ? false : "requires a reachable DATABASE_URL";
 
-const OWNER_ID = "00000000-0000-4000-8000-000000000001";
-const EDITOR_ID = "00000000-0000-4000-8000-000000000002";
-const VIEWER_ID = "00000000-0000-4000-8000-000000000003";
+let ownerId = "";
+let editorId = "";
+let viewerId = "";
 
 let httpServer: Server | null = null;
 let closeWebSockets: (() => Promise<void>) | null = null;
@@ -95,17 +95,30 @@ function storedText(state: Uint8Array | null): string {
 describe("sync permissions (integration)", { skip }, () => {
   before(async () => {
     await initializeDatabase();
+    const owner = await prisma.user.create({
+      data: { displayName: "Sync permission test owner" },
+    });
+    const editor = await prisma.user.create({
+      data: { displayName: "Sync permission test editor" },
+    });
+    const viewer = await prisma.user.create({
+      data: { displayName: "Sync permission test viewer" },
+    });
+    ownerId = owner.id;
+    editorId = editor.id;
+    viewerId = viewer.id;
+
     await prisma.document.create({
       data: {
         id: documentId,
         title: "Sync permission test document",
-        ownerId: OWNER_ID,
+        ownerId,
         members: {
           createMany: {
             data: [
-              { userId: OWNER_ID, role: "OWNER" },
-              { userId: EDITOR_ID, role: "EDITOR" },
-              { userId: VIEWER_ID, role: "VIEWER" },
+              { userId: ownerId, role: "OWNER" },
+              { userId: editorId, role: "EDITOR" },
+              { userId: viewerId, role: "VIEWER" },
             ],
           },
         },
@@ -123,7 +136,7 @@ describe("sync permissions (integration)", { skip }, () => {
   });
 
   test("an editor's change syncs and persists, and is logged once as grouped activity", async () => {
-    const editor = await connectClient(EDITOR_ID);
+    const editor = await connectClient(editorId);
     await waitFor(
       "editor authenticated",
       () => editor.scope !== null && !editor.authFailed,
@@ -148,14 +161,14 @@ describe("sync permissions (integration)", { skip }, () => {
 
     await waitFor("grouped edit-activity audit row", async () => {
       const rows = await prisma.auditLog.findMany({
-        where: { documentId, event: "document_edited", userId: EDITOR_ID },
+        where: { documentId, event: "document_edited", userId: editorId },
       });
       return rows.length >= 1;
     });
   });
 
   test("a viewer connects read-only and their edit never reaches the server", async () => {
-    const viewer = await connectClient(VIEWER_ID);
+    const viewer = await connectClient(viewerId);
     await waitFor(
       "viewer authenticated read-only",
       () => viewer.scope === "readonly",
@@ -199,6 +212,9 @@ describe("sync permissions (integration)", { skip }, () => {
     });
     await prisma.auditLog.deleteMany({ where: { documentId } });
     await prisma.document.deleteMany({ where: { id: documentId } });
+    await prisma.user.deleteMany({
+      where: { id: { in: [ownerId, editorId, viewerId] } },
+    });
     await prisma.$disconnect().catch(() => undefined);
   });
 });
