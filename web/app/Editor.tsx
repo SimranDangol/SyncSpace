@@ -331,6 +331,7 @@ export default function Editor({
 
   return document && guest ? (
     <CollaborativeDocument
+      key={`${userId}:${documentName}`}
       document={document}
       guest={guest}
       userId={userId}
@@ -408,6 +409,7 @@ function CollaborativeDocument({
   const [isSynced, setIsSynced] = useState(false);
   const [activeUsers, setActiveUsers] = useState<AwarenessUser[]>([]);
   const [isReadOnly, setIsReadOnly] = useState(true);
+  const [isAuthorizationPending, setIsAuthorizationPending] = useState(true);
   const [isRecovering, setIsRecovering] = useState(false);
   const [isManuallyDisconnected, setIsManuallyDisconnected] = useState(() =>
     hasSavedManualDisconnect(documentName),
@@ -475,6 +477,7 @@ function CollaborativeDocument({
   }
 
   useEffect(() => {
+    isReadOnlyRef.current = true;
     let activeProvider: HocuspocusProvider | null = null;
     let reauthAttempts = 0;
     let reauthFallbackTimer: ReturnType<typeof setTimeout> | null = null;
@@ -538,6 +541,7 @@ function CollaborativeDocument({
         // still type after the revoke).
         isReadOnlyRef.current = true;
         setIsReadOnly(true);
+        setIsAuthorizationPending(true);
         if (reauthAttempts >= 3) {
           forceSocketReconnect();
           return;
@@ -549,6 +553,7 @@ function CollaborativeDocument({
       onAuthenticated: ({ scope }) => {
         clearReauthFallback();
         reauthAttempts = 0;
+        setIsAuthorizationPending(false);
         const readOnly = scope === "readonly";
         isReadOnlyRef.current = readOnly;
         setIsReadOnly(readOnly);
@@ -566,6 +571,7 @@ function CollaborativeDocument({
       },
       onAuthenticationFailed: () => {
         clearReauthFallback();
+        setIsAuthorizationPending(false);
         isReadOnlyRef.current = true;
         setIsReadOnly(true);
         if (activeProvider) {
@@ -798,13 +804,19 @@ function CollaborativeDocument({
               <div className="editor-card">
                 <div className="editor-pane-heading">Editor 1 · Shared document</div>
                 {provider ? (
-                  <CollaborativeEditor
-                    document={document}
-                    provider={provider}
-                    user={guest}
-                    readOnly={isReadOnly || isRecovering}
-                    onReady={handleEditorReady}
-                  />
+                  isAuthorizationPending ? (
+                    <p className="loading-message editor-paper" role="status">
+                      Checking your edit access…
+                    </p>
+                  ) : (
+                    <CollaborativeEditor
+                      document={document}
+                      provider={provider}
+                      user={guest}
+                      readOnly={isReadOnly || isRecovering}
+                      onReady={handleEditorReady}
+                    />
+                  )
                 ) : (
                   <p className="loading-message editor-paper">Connecting your document…</p>
                 )}
@@ -822,19 +834,25 @@ function CollaborativeDocument({
               <div className="editor-paper-wrap">
                 <h1 className="paper-title">{documentTitle}</h1>
                 {provider ? (
-                  <CollaborativeEditor
-                    document={document}
-                    provider={provider}
-                    user={guest}
-                    readOnly={isReadOnly || isRecovering}
-                    onReady={handleEditorReady}
-                    showToolbar={false}
-                  />
+                  isAuthorizationPending ? (
+                    <p className="loading-message editor-paper" role="status">
+                      Checking your edit access…
+                    </p>
+                  ) : (
+                    <CollaborativeEditor
+                      document={document}
+                      provider={provider}
+                      user={guest}
+                      readOnly={isReadOnly || isRecovering}
+                      onReady={handleEditorReady}
+                      showToolbar={false}
+                    />
+                  )
                 ) : (
                   <p className="loading-message editor-paper">Connecting your document…</p>
                 )}
               </div>
-              {isReadOnly && !isRecovering && (
+              {isReadOnly && !isAuthorizationPending && !isRecovering && (
                 <p className="viewer-banner" role="status">
                   You can read this document. Ask {ownerName} for edit access to change it.
                 </p>
