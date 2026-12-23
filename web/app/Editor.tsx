@@ -684,9 +684,17 @@ function CollaborativeDocument({
   const roleKey = docRole?.toLowerCase() ?? "";
   const avatarColor =
     roleKey === "owner" ? "#0f766e" : "#47506b";
-  const userDisplayName = currentUserName ?? guest.name;
+  const presenceUser = currentUserName?.trim()
+    ? { ...guest, name: currentUserName.trim() }
+    : guest;
+  const userDisplayName = presenceUser.name;
   const savedLabel =
     isConnected && isSynced ? "Saved and synced" : isRecovering ? "Saving private copy…" : statusLabel;
+  const localClientId = provider?.awareness?.clientID;
+  const remoteUsers =
+    localClientId === undefined
+      ? []
+      : activeUsers.filter((user) => user.clientId !== localClientId);
 
   const panelButtons = (
     <div className="rail-buttons" role="group" aria-label="Document panels">
@@ -766,14 +774,12 @@ function CollaborativeDocument({
             {savedLabel}
           </div>
           <div className="presence-list" aria-label="People in this document">
-            {activeUsers
-              .filter((user) => user.name !== guest.name)
-              .map((user) => (
+            {remoteUsers.map((user) => (
               <span
                 className="presence-avatar"
                 key={user.clientId}
                 style={{ backgroundColor: user.color }}
-                title={user.name === guest.name ? `${user.name} (you)` : user.name}
+                title={user.name}
               >
                 {user.name.charAt(0).toUpperCase()}
               </span>
@@ -812,7 +818,7 @@ function CollaborativeDocument({
                     <CollaborativeEditor
                       document={document}
                       provider={provider}
-                      user={guest}
+                      user={presenceUser}
                       readOnly={isReadOnly || isRecovering}
                       onReady={handleEditorReady}
                     />
@@ -842,7 +848,7 @@ function CollaborativeDocument({
                     <CollaborativeEditor
                       document={document}
                       provider={provider}
-                      user={guest}
+                      user={presenceUser}
                       readOnly={isReadOnly || isRecovering}
                       onReady={handleEditorReady}
                       showToolbar={false}
@@ -886,7 +892,7 @@ function CollaborativeDocument({
               documentName={documentName}
               mainDocument={document}
               mainEditor={mainEditor}
-              guest={guest}
+              guest={presenceUser}
               readOnly={isReadOnly || isRecovering}
               onSessionExpired={onSessionExpired}
             />
