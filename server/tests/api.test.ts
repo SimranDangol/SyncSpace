@@ -102,11 +102,12 @@ describe("documents API (integration)", { skip }, () => {
       .set("Authorization", `Bearer ${ownerToken}`)
       .send({ userId: tempUserId, role: "EDITOR" })
       .expect(200);
-    await request(app)
+    const viewerInvite = await request(app)
       .put(`/documents/${documentId}/members`)
       .set("Authorization", `Bearer ${ownerToken}`)
       .send({ email: viewer.email, role: "VIEWER" })
       .expect(200);
+    assert.equal(viewerInvite.body.emailNotificationStatus, "disabled");
   });
 
   test("signup is active immediately (no email verification, no Google routes)", async () => {

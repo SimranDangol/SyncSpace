@@ -23,6 +23,7 @@ import {
 } from "../services/documentText.service.js";
 import { analyseDocument } from "../services/aiAssistant.service.js";
 import { notifyMentionedMembers } from "../services/mentionNotifications.service.js";
+import { sendMembershipInvitationEmail } from "../services/membershipInvitationEmail.service.js";
 import { logger } from "../logger.js";
 
 const createDocumentSchema = z.strictObject({
@@ -909,7 +910,7 @@ export async function addDocumentMember(req: Request, res: Response): Promise<vo
   try {
     const document = await prisma.document.findUnique({
       where: { id: documentId },
-      select: { ownerId: true },
+      select: { ownerId: true, title: true, owner: { select: { displayName: true } } },
     });
     if (!document) {
       throw new BadRequestError("Document does not exist", "DOCUMENT_NOT_FOUND");
@@ -942,7 +943,17 @@ export async function addDocumentMember(req: Request, res: Response): Promise<vo
       return updatedMember;
     });
     await closeDocumentAndBranchConnections(documentId);
-    res.status(200).json({ member: { ...member.user, role: member.role } });
+    const emailNotificationStatus = await sendMembershipInvitationEmail({
+      documentId,
+      documentTitle: document.title,
+      inviterName: document.owner.displayName,
+      recipientEmail: member.user.email,
+      role: member.role,
+    });
+    res.status(200).json({
+      member: { ...member.user, role: member.role },
+      emailNotificationStatus,
+    });
   } catch (error) {
     if (typeof error === "object" && error !== null && "code" in error && error.code === "P2003") {
       throw new BadRequestError("User or document does not exist", "MEMBERSHIP_TARGET_NOT_FOUND");
