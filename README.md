@@ -128,8 +128,6 @@ Final local browser checks, 23 Dec 2026:
 
 The offline-demotion run used a freshly restarted local API to avoid auth-rate-limit interference. The E2E confirmed the private-copy download contained the refused draft and that the shared editor reloaded without it.
 
-Hosted check: the README links remain; at the 23 Dec 2026 check, the Render health URL returned 503 and the Vercel page required browser-side JavaScript/session loading. Treat hosted availability and cold starts as deployment observations, not as a complete hosted browser test.
-
 Run the project checks from the relevant folders:
 
 ```sh
