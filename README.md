@@ -14,9 +14,18 @@ It is built with Next.js and TypeScript on the front end, and Express, Hocuspocu
 
 The hosted backend may take around 50 seconds to wake from Render's free-tier idle state.
 
-<img src="docs/screenshots/current-home.png" alt="Current SyncSpace home page" width="720">
+## Product screenshots
 
-<img src="docs/screenshots/current-editor.png" alt="Current SyncSpace editor" width="720">
+These are captures from the working app's final local browser checks:
+
+<p align="center">
+  <img src="docs/screenshots/final-checks/live-presence-cursors.png" alt="Two users editing the same document with live cursors" width="48%">
+  <img src="docs/screenshots/final-checks/role-change.png" alt="Workspace showing member roles and document activity" width="48%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/final-checks/version-save-restore.png" alt="Versions panel with a saved snapshot and restore controls" width="48%">
+  <img src="docs/screenshots/final-checks/commenter-flow.png" alt="Commenter view with the comments panel open" width="48%">
+</p>
 
 ## What you can do
 
@@ -76,6 +85,16 @@ The Render backend may sleep and the Supabase project may pause when inactive. C
 
 The demo stores access tokens in `sessionStorage` for simpler cross-origin REST and WebSocket authentication. A production deployment would use a more hardened refresh-token/cookie strategy.
 
+## Next improvements
+
+These are proposed follow-ups, not features currently included in the app:
+
+1. **Automate browser checks in CI.** Run the verified two-user collaboration, role changes, comments, version restore, and offline-recovery flows on each pull request.
+2. **Harden authentication for production.** Replace demo token storage with secure, short-lived sessions and a hardened refresh-token/cookie strategy.
+3. **Improve operational reliability.** Use an always-on backend, add monitoring and database backups, and test recovery from service or database outages.
+4. **Prepare real-time sync to scale.** Add shared pub/sub and distributed connection coordination before running multiple backend instances.
+5. **Expand accessibility and mobile testing.** Check keyboard and screen-reader workflows, and exercise the editor and workspace—not only the landing page—on mobile and tablet sizes.
+
 ## Architecture
 
 <img src="docs/system-architecture.svg" alt="SyncSpace system architecture" width="720">
@@ -108,8 +127,6 @@ Final local browser checks, 23 Dec 2026:
 | Edit a branch offline, demote the editor, reconnect, and recover the refused draft privately | Passed | [Offline demotion recovery](docs/screenshots/final-checks/offline-demotion.png) |
 
 The offline-demotion run used a freshly restarted local API to avoid auth-rate-limit interference. The E2E confirmed the private-copy download contained the refused draft and that the shared editor reloaded without it.
-
-Hosted check: the README links remain; at the 23 Dec 2026 check, the Render health URL returned 503 and the Vercel page required browser-side JavaScript/session loading. Treat hosted availability and cold starts as deployment observations, not as a complete hosted browser test.
 
 Run the project checks from the relevant folders:
 
