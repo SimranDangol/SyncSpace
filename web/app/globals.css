@@ -4101,6 +4101,18 @@ h3 {
   background: transparent;
 }
 
+.document-actions-cell .member-remove-button {
+  border: 1px solid #d0d5dd;
+  background: #fff;
+  color: #344054;
+}
+
+.document-actions-cell .member-remove-button:hover:not(:disabled) {
+  border-color: #0f766e;
+  color: #0f766e;
+  text-decoration: none;
+}
+
 /* Panel buttons live inside the paper as its footer toolbar */
 .rail-buttons {
   position: static;
