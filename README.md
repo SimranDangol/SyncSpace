@@ -14,9 +14,18 @@ It is built with Next.js and TypeScript on the front end, and Express, Hocuspocu
 
 The hosted backend may take around 50 seconds to wake from Render's free-tier idle state.
 
-<img src="docs/screenshots/current-home.png" alt="Current SyncSpace home page" width="720">
+## Product screenshots
 
-<img src="docs/screenshots/current-editor.png" alt="Current SyncSpace editor" width="720">
+These are captures from the working app's final local browser checks:
+
+<p align="center">
+  <img src="docs/screenshots/final-checks/live-presence-cursors.png" alt="Two users editing the same document with live cursors" width="48%">
+  <img src="docs/screenshots/final-checks/role-change.png" alt="Workspace showing member roles and document activity" width="48%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/final-checks/version-save-restore.png" alt="Versions panel with a saved snapshot and restore controls" width="48%">
+  <img src="docs/screenshots/final-checks/commenter-flow.png" alt="Commenter view with the comments panel open" width="48%">
+</p>
 
 ## What you can do
 
