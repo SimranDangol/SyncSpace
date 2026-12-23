@@ -104,7 +104,13 @@ export async function listDocuments(req: Request, res: Response): Promise<void> 
   if (!req.auth?.userId) throw new UnauthorizedError();
   const memberships = await prisma.documentMember.findMany({
     where: { userId: req.auth.userId },
-    include: { document: true },
+    include: {
+      document: {
+        include: {
+          owner: { select: { displayName: true } },
+        },
+      },
+    },
     orderBy: { document: { createdAt: "desc" } },
   });
 
@@ -113,6 +119,7 @@ export async function listDocuments(req: Request, res: Response): Promise<void> 
       id: document.id,
       title: document.title,
       ownerId: document.ownerId,
+      ownerDisplayName: document.owner.displayName,
       role,
       createdAt: document.createdAt,
     })),
@@ -869,12 +876,34 @@ export async function getDocumentAssistant(req: Request, res: Response): Promise
 
 export async function addDocumentMember(req: Request, res: Response): Promise<void> {
   const documentId = req.params.documentId;
-  const input = z.strictObject({
-    userId: z.uuid(),
-    role: z.enum(["EDITOR", "COMMENTER", "VIEWER"]),
-  }).safeParse(req.body);
+  const input = z
+    .union([
+      z.strictObject({
+        userId: z.uuid(),
+        role: z.enum(["EDITOR", "COMMENTER", "VIEWER"]),
+      }),
+      z.strictObject({
+        email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
+        role: z.enum(["EDITOR", "COMMENTER", "VIEWER"]),
+      }),
+    ])
+    .safeParse(req.body);
   if (typeof documentId !== "string" || !input.success) {
     throw new BadRequestError("Membership details are invalid", "INVALID_MEMBERSHIP");
+  }
+
+  let targetUserId: string;
+  if ("userId" in input.data) {
+    targetUserId = input.data.userId;
+  } else {
+    const invitedUser = await prisma.user.findUnique({
+      where: { email: input.data.email },
+      select: { id: true },
+    });
+    if (!invitedUser) {
+      throw new NotFoundError("No SyncSpace account found with that email", "USER_NOT_FOUND");
+    }
+    targetUserId = invitedUser.id;
   }
 
   try {
@@ -885,16 +914,16 @@ export async function addDocumentMember(req: Request, res: Response): Promise<vo
     if (!document) {
       throw new BadRequestError("Document does not exist", "DOCUMENT_NOT_FOUND");
     }
-    if (input.data.userId === document.ownerId) {
+    if (targetUserId === document.ownerId) {
       throw new BadRequestError("The document owner must retain the owner role", "OWNER_ROLE_REQUIRED");
     }
     const member = await prisma.$transaction(async (transaction) => {
       const updatedMember = await transaction.documentMember.upsert({
-        where: { documentId_userId: { documentId, userId: input.data.userId } },
+        where: { documentId_userId: { documentId, userId: targetUserId } },
         update: { role: input.data.role },
         create: {
           documentId,
-          userId: input.data.userId,
+          userId: targetUserId,
           role: input.data.role,
         },
         include: {

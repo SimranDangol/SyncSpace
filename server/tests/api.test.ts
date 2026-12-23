@@ -21,11 +21,12 @@ const dbReady = await prisma
 const skip = dbReady ? false : "requires a reachable DATABASE_URL";
 
 const app = createApp();
-const VIEWER_ID = "00000000-0000-4000-8000-000000000003";
 
+let ownerUserId = "";
 let ownerToken = "";
 let tempUserId = "";
 let tempUserToken = "";
+let viewerUserId = "";
 let viewerToken = "";
 let documentId = "";
 let signupUserId = "";
@@ -39,6 +40,12 @@ async function cleanupFixtures(): Promise<void> {
   if (tempUserId) {
     await prisma.user.deleteMany({ where: { id: tempUserId } });
   }
+  if (viewerUserId) {
+    await prisma.user.deleteMany({ where: { id: viewerUserId } });
+  }
+  if (ownerUserId) {
+    await prisma.user.deleteMany({ where: { id: ownerUserId } });
+  }
   if (signupUserId) {
     await prisma.user.deleteMany({ where: { id: signupUserId } });
   }
@@ -46,17 +53,25 @@ async function cleanupFixtures(): Promise<void> {
 
 describe("documents API (integration)", { skip }, () => {
   before(async () => {
-    // Seed demo identities so a fresh CI database works without relying on
-    // another test file (or a long-running server) having seeded first.
     await initializeDatabase();
   });
 
-  test("fixtures: owner login, temp document, editor + viewer members", async () => {
-    const login = await request(app)
+  test("fixtures: demo-login removed, owner signup, temp document, editor + viewer members", async () => {
+    await request(app)
       .post("/auth/demo-login")
       .send({ username: "owner" })
-      .expect(200);
-    ownerToken = login.body.token as string;
+      .expect(404);
+
+    const ownerSignup = await request(app)
+      .post("/auth/signup")
+      .send({
+        email: `apitest-owner-${randomUUID()}@example.com`,
+        password: "test-password-123",
+        displayName: "API Test Owner",
+      })
+      .expect(201);
+    ownerUserId = ownerSignup.body.user.id as string;
+    ownerToken = ownerSignup.body.token as string;
     assert.ok(ownerToken);
 
     const created = await prisma.user.create({
@@ -64,7 +79,15 @@ describe("documents API (integration)", { skip }, () => {
     });
     tempUserId = created.id;
     tempUserToken = createAccessToken(tempUserId);
-    viewerToken = createAccessToken(VIEWER_ID);
+
+    const viewer = await prisma.user.create({
+      data: {
+        displayName: "API Test Viewer",
+        email: `apitest-viewer-${randomUUID()}@example.com`,
+      },
+    });
+    viewerUserId = viewer.id;
+    viewerToken = createAccessToken(viewerUserId);
 
     const document = await request(app)
       .post("/documents")
@@ -82,7 +105,7 @@ describe("documents API (integration)", { skip }, () => {
     await request(app)
       .put(`/documents/${documentId}/members`)
       .set("Authorization", `Bearer ${ownerToken}`)
-      .send({ userId: VIEWER_ID, role: "VIEWER" })
+      .send({ email: viewer.email, role: "VIEWER" })
       .expect(200);
   });
 

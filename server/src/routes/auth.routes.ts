@@ -1,7 +1,6 @@
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import {
-  demoLogin,
   currentUser,
   login,
   signUp,
@@ -27,7 +26,6 @@ const authRateLimit = rateLimit({
   },
 });
 
-authRouter.post("/auth/demo-login", authRateLimit, asyncHandler(demoLogin));
 authRouter.post("/auth/signup", authRateLimit, asyncHandler(signUp));
 authRouter.post("/auth/login", authRateLimit, asyncHandler(login));
 authRouter.get("/auth/me", asyncHandler(currentUser));
