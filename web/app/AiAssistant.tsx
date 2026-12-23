@@ -36,6 +36,7 @@ export default function AiAssistant({
   const [showSummary, setShowSummary] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loadingTarget, setLoadingTarget] = useState<"summary" | "suggestions" | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -50,6 +51,7 @@ export default function AiAssistant({
     if (result && result.provider === "gemini") return;
 
     setLoading(true);
+    setLoadingTarget(target);
     try {
       const response = await fetch(
         `${API_URL}/documents/${encodeURIComponent(documentName)}/assistant`,
@@ -82,6 +84,7 @@ export default function AiAssistant({
       );
     } finally {
       setLoading(false);
+      setLoadingTarget(null);
     }
   }
 
@@ -116,10 +119,10 @@ export default function AiAssistant({
 
       <div className="assistant-actions">
         <button type="button" onClick={() => void analyse("summary")} disabled={loading}>
-          {loading ? "Analysing…" : "What did I miss?"}
+          {loading && loadingTarget === "summary" ? "Analysing…" : "What did I miss?"}
         </button>
         <button type="button" onClick={() => void analyse("suggestions")} disabled={loading}>
-          {loading ? "Analysing…" : "Suggest improvements"}
+          {loading && loadingTarget === "suggestions" ? "Analysing…" : "Suggest improvements"}
         </button>
       </div>
 
