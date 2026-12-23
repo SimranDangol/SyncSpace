@@ -31,6 +31,7 @@ import BranchStudio from "./BranchStudio";
 import ActivityLog from "./ActivityLog";
 import Comments from "./Comments";
 import AiAssistant from "./AiAssistant";
+import VersionHistory from "./VersionHistory";
 
 const DEFAULT_DOCUMENT_NAME = "syncspace-demo";
 
@@ -416,7 +417,7 @@ function CollaborativeDocument({
   );
   const [artificialDelayMs, setArtificialDelayMs] = useState(0);
   const [activePanel, setActivePanel] = useState<
-    "none" | "branches" | "comments" | "assistant"
+    "none" | "branches" | "comments" | "assistant" | "versions"
   >("none");
   const [screen, setScreen] = useState<"editor" | "synclab">("editor");
   const [docRole, setDocRole] = useState<string | null>(null);
@@ -468,7 +469,7 @@ function CollaborativeDocument({
   }, [documentName, token]);
 
   function togglePanel(
-    panel: "branches" | "comments" | "assistant",
+    panel: "branches" | "comments" | "assistant" | "versions",
   ) {
     setActivePanel((current) => (current === panel ? "none" : panel));
   }
@@ -707,6 +708,14 @@ function CollaborativeDocument({
       >
         Assistant
       </button>
+      <button
+        type="button"
+        aria-pressed={activePanel === "versions"}
+        className={activePanel === "versions" ? "is-active" : undefined}
+        onClick={() => togglePanel("versions")}
+      >
+        Versions
+      </button>
     </div>
   );
 
@@ -844,7 +853,9 @@ function CollaborativeDocument({
                 ? "Branches"
                 : activePanel === "comments"
                   ? "Comments"
-                  : "Assistant"}
+                  : activePanel === "assistant"
+                    ? "Assistant"
+                    : "Versions"}
             </strong>
             <button type="button" onClick={() => setActivePanel("none")}>
               Close
@@ -875,6 +886,14 @@ function CollaborativeDocument({
               token={token}
               documentName={documentName}
               mainEditor={mainEditor}
+              readOnly={isReadOnly || isRecovering}
+              onSessionExpired={onSessionExpired}
+            />
+          )}
+          {activePanel === "versions" && (
+            <VersionHistory
+              token={token}
+              documentName={documentName}
               readOnly={isReadOnly || isRecovering}
               onSessionExpired={onSessionExpired}
             />

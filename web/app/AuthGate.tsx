@@ -1,43 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import * as Y from "yjs";
 import { z } from "zod";
 import EditorLoader from "./EditorLoader";
 import Workspace from "./Workspace";
-
-const DEMO_ROLE_CARDS: {
-  username: DemoUsername;
-  initial: string;
-  color: string;
-  heading: string;
-  description: string;
-}[] = [
-  {
-    username: "owner",
-    initial: "A",
-    color: "#0f766e",
-    heading: "Alice, owner",
-    description: "Edits and changes other people's roles",
-  },
-  {
-    username: "editor",
-    initial: "B",
-    color: "#bf1e63",
-    heading: "Bo, editor",
-    description: "Writes and comments",
-  },
-  {
-    username: "viewer",
-    initial: "S",
-    color: "#b45309",
-    heading: "Sam, viewer",
-    description: "Reads only",
-  },
-];
+import { API_URL } from "./env";
 
 const TOKEN_KEY = "syncspace:access-token";
-import { API_URL } from "./env";
+const STARTUP_LOADER_KEY = "syncspace:startup-loader-shown";
 
 type AuthUser = {
   id: string;
@@ -46,8 +18,7 @@ type AuthUser = {
   displayName: string;
 };
 
-type Mode = "login" | "signup";
-type DemoUsername = "owner" | "editor" | "viewer";
+type ViewMode = "home" | "login" | "signup";
 
 const emailSchema = z.email().max(254);
 const loginSchema = z.object({
@@ -88,22 +59,176 @@ function responseError(body: Record<string, unknown>, fallback: string): {
   };
 }
 
+function BrandLogo() {
+  return (
+    <span className="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+        <path
+          d="M7 8h8.5a3.5 3.5 0 0 1 0 7H14M17 16H8.5a3.5 3.5 0 0 1 0-7H10"
+          stroke="currentColor"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+        <circle cx="7" cy="8" r="1.8" fill="#5eead4" />
+        <circle cx="17" cy="16" r="1.8" fill="#fff" />
+      </svg>
+    </span>
+  );
+}
+
+/**
+ * Interactive local Yjs CRDT preview on the home page so visitors can test
+ * live sync, offline divergence, and deterministic merge before signing up.
+ */
+function LandingCrdtPreview() {
+  const docARef = useRef<Y.Doc | null>(null);
+  const docBRef = useRef<Y.Doc | null>(null);
+  const offlineRef = useRef(false);
+
+  const [offline, setOffline] = useState(false);
+  const [textA, setTextA] = useState("Draft Q4 launch checklist\n- Verify offline sync");
+  const [textB, setTextB] = useState("Draft Q4 launch checklist\n- Verify offline sync");
+  const [statusNote, setStatusNote] = useState("Connected: edits sync instantly between both panes.");
+
+  useEffect(() => {
+    const docA = new Y.Doc();
+    const docB = new Y.Doc();
+    const initial = "Draft Q4 launch checklist\n- Verify offline sync";
+    docA.getText("content").insert(0, initial);
+    Y.applyUpdate(docB, Y.encodeStateAsUpdate(docA));
+
+    const onUpdateA = (update: Uint8Array, origin: unknown) => {
+      if (origin === "sync" || offlineRef.current) return;
+      Y.applyUpdate(docB, update, "sync");
+      setTextB(docB.getText("content").toString());
+    };
+    const onUpdateB = (update: Uint8Array, origin: unknown) => {
+      if (origin === "sync" || offlineRef.current) return;
+      Y.applyUpdate(docA, update, "sync");
+      setTextA(docA.getText("content").toString());
+    };
+
+    docA.on("update", onUpdateA);
+    docB.on("update", onUpdateB);
+    docARef.current = docA;
+    docBRef.current = docB;
+
+    return () => {
+      docA.off("update", onUpdateA);
+      docB.off("update", onUpdateB);
+      docA.destroy();
+      docB.destroy();
+    };
+  }, []);
+
+  function applyLocalEdit(side: "a" | "b", nextValue: string) {
+    const doc = side === "a" ? docARef.current : docBRef.current;
+    if (!doc) return;
+    const yText = doc.getText("content");
+    const current = yText.toString();
+    if (current === nextValue) return;
+
+    doc.transact(() => {
+      let start = 0;
+      while (start < current.length && start < nextValue.length && current[start] === nextValue[start]) {
+        start++;
+      }
+      let endCurrent = current.length;
+      let endNext = nextValue.length;
+      while (
+        endCurrent > start &&
+        endNext > start &&
+        current[endCurrent - 1] === nextValue[endNext - 1]
+      ) {
+        endCurrent--;
+        endNext--;
+      }
+      if (endCurrent > start) {
+        yText.delete(start, endCurrent - start);
+      }
+      if (endNext > start) {
+        yText.insert(start, nextValue.slice(start, endNext));
+      }
+    }, "local");
+
+    if (side === "a") setTextA(nextValue);
+    else setTextB(nextValue);
+  }
+
+  function toggleConnection() {
+    const docA = docARef.current;
+    const docB = docBRef.current;
+    if (!docA || !docB) return;
+
+    if (!offline) {
+      offlineRef.current = true;
+      setOffline(true);
+      setStatusNote("Offline: type different lines in both panes — edits stay isolated locally.");
+      return;
+    }
+
+    offlineRef.current = false;
+    setOffline(false);
+    const updateA = Y.encodeStateAsUpdate(docA, Y.encodeStateVector(docB));
+    const updateB = Y.encodeStateAsUpdate(docB, Y.encodeStateVector(docA));
+    Y.applyUpdate(docB, updateA, "sync");
+    Y.applyUpdate(docA, updateB, "sync");
+    setTextA(docA.getText("content").toString());
+    setTextB(docB.getText("content").toString());
+    setStatusNote("Reconnected: both Yjs CRDT states merged with zero lost edits.");
+  }
+
+  return (
+    <div className="home-preview-card" aria-label="Interactive offline sync preview">
+      <div className="home-preview-bar">
+        <span className={`home-preview-pill ${offline ? "is-offline" : "is-online"}`}>
+          <span className="home-preview-dot" aria-hidden="true" />
+          {offline ? "Disconnected" : "Live sync"}
+        </span>
+        <span className="home-preview-caption">{statusNote}</span>
+        <button type="button" className="home-preview-toggle" onClick={toggleConnection}>
+          {offline ? "Reconnect & merge" : "Simulate disconnect"}
+        </button>
+      </div>
+      <div className="home-preview-panes">
+        <label className="home-preview-pane">
+          <span>Tab A</span>
+          <textarea
+            aria-label="Preview Tab A editor"
+            rows={4}
+            value={textA}
+            onChange={(event) => applyLocalEdit("a", event.target.value)}
+          />
+        </label>
+        <label className="home-preview-pane">
+          <span>Tab B</span>
+          <textarea
+            aria-label="Preview Tab B editor"
+            rows={4}
+            value={textB}
+            onChange={(event) => applyLocalEdit("b", event.target.value)}
+          />
+        </label>
+      </div>
+    </div>
+  );
+}
+
 export default function AuthGate() {
   const [ready, setReady] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
-  const [mode, setMode] = useState<Mode>("login");
+  const [mode, setMode] = useState<ViewMode>("home");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [busy, setBusy] = useState(false);
-  const [demoBusy, setDemoBusy] = useState<DemoUsername | null>(null);
   const [view, setView] = useState<"workspace" | "editor">("workspace");
-  const [selectedDocument, setSelectedDocument] = useState({
-    id: "syncspace-demo",
-    title: "Project notes",
-  });
+  const [selectedDocument, setSelectedDocument] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
@@ -111,19 +236,36 @@ export default function AuthGate() {
     sessionStorage.removeItem(TOKEN_KEY);
     setAccessToken(null);
     setUser(null);
+    setSelectedDocument(null);
+    setView("workspace");
     setMode("login");
     setNotice("Your session expired. Sign in again.");
   }, []);
 
   useEffect(() => {
+    const startupLoaderShown = sessionStorage.getItem(STARTUP_LOADER_KEY) === "1";
+    let initialRenderTimeout: number | undefined;
+    if (startupLoaderShown) {
+      initialRenderTimeout = window.setTimeout(() => setReady(true), 0);
+    } else {
+      initialRenderTimeout = window.setTimeout(() => {
+        sessionStorage.setItem(STARTUP_LOADER_KEY, "1");
+        setReady(true);
+      }, 600);
+    }
+
     const token = sessionStorage.getItem(TOKEN_KEY);
     if (!token || !isUnexpiredJwt(token)) {
       sessionStorage.removeItem(TOKEN_KEY);
       if (token) {
-        window.setTimeout(() => setNotice("Your session expired. Sign in again."), 0);
+        window.setTimeout(() => {
+          setMode("login");
+          setNotice("Your session expired. Sign in again.");
+        }, 0);
       }
-      window.setTimeout(() => setReady(true), 0);
-      return;
+      return () => {
+        if (initialRenderTimeout !== undefined) window.clearTimeout(initialRenderTimeout);
+      };
     }
 
     void fetch(`${API_URL}/auth/me`, {
@@ -140,8 +282,11 @@ export default function AuthGate() {
       })
       .catch(() => {
         sessionStorage.removeItem(TOKEN_KEY);
-      })
-      .finally(() => setReady(true));
+      });
+
+    return () => {
+      if (initialRenderTimeout !== undefined) window.clearTimeout(initialRenderTimeout);
+    };
   }, []);
 
   useEffect(() => {
@@ -189,6 +334,7 @@ export default function AuthGate() {
       sessionStorage.setItem(TOKEN_KEY, token);
       setAccessToken(token);
       setUser(account);
+      setPassword("");
     } catch {
       setError("Could not reach SyncSpace. Check that the server is running.");
     } finally {
@@ -196,53 +342,12 @@ export default function AuthGate() {
     }
   }
 
-  async function signInAsDemo(username: DemoUsername) {
-    setDemoBusy(username);
-    setError("");
-    setNotice("");
-
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 15_000);
-    try {
-      const response = await fetch(`${API_URL}/auth/demo-login`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ username }),
-        signal: controller.signal,
-      });
-      const body = await readResponse(response);
-      if (!response.ok) {
-        setError(responseError(body, "Unable to start the demo. Please try again.").message);
-        return;
-      }
-
-      const token = body.token;
-      const account = body.user as AuthUser | undefined;
-      if (typeof token !== "string" || !account?.id) {
-        setError("The server returned an invalid demo sign-in response.");
-        return;
-      }
-
-      sessionStorage.setItem(TOKEN_KEY, token);
-      setAccessToken(token);
-      setUser(account);
-    } catch (demoError) {
-      setError(
-        demoError instanceof DOMException && demoError.name === "AbortError"
-          ? "Sign-in timed out. Check that the server is running, then try again."
-          : "Could not reach SyncSpace. Check that the server is running.",
-      );
-    } finally {
-      window.clearTimeout(timer);
-      setDemoBusy(null);
-    }
-  }
-
   function signOut() {
     sessionStorage.removeItem(TOKEN_KEY);
     setAccessToken(null);
     setUser(null);
-    setMode("login");
+    setSelectedDocument(null);
+    setMode("home");
     setView("workspace");
     setNotice("");
   }
@@ -250,6 +355,12 @@ export default function AuthGate() {
   function openDocument(document: { id: string; title: string }) {
     setSelectedDocument(document);
     setView("editor");
+  }
+
+  function goToAuth(target: "login" | "signup") {
+    setMode(target);
+    setError("");
+    setNotice("");
   }
 
   if (!ready) {
@@ -261,253 +372,195 @@ export default function AuthGate() {
   }
 
   if (user && accessToken) {
-    if (view === "workspace") {
+    if (view === "editor" && selectedDocument) {
       return (
-        <Workspace
+        <EditorLoader
           token={accessToken}
-          onOpenDocument={openDocument}
-          onSignOut={signOut}
+          userId={user.id}
+          documentName={selectedDocument.id}
+          documentTitle={selectedDocument.title}
+          currentUserName={user.displayName}
+          onBackToWorkspace={() => setView("workspace")}
+          onSwitchUser={signOut}
           onSessionExpired={expireSession}
         />
       );
     }
     return (
-      <EditorLoader
+      <Workspace
         token={accessToken}
-        userId={user.id}
-        documentName={selectedDocument.id}
-        documentTitle={selectedDocument.title}
-        currentUserName={user.displayName}
-        onBackToWorkspace={() => setView("workspace")}
-        onSwitchUser={signOut}
+        onOpenDocument={openDocument}
+        onSignOut={signOut}
         onSessionExpired={expireSession}
       />
     );
   }
 
-  if (mode === "login") {
+  if (mode === "home") {
     return (
-      <main className="login-screen">
-        <section className="login-hero" aria-labelledby="login-hero-title">
-          <span className="brand-mark-light" aria-hidden="true">
-            <span className="brand-dot is-light" />
-            <span className="brand-dot is-mint" />
-            SyncSpace
-          </span>
-          <h1 id="login-hero-title">
-            Collaborative documents that survive disconnection.
-          </h1>
-          <p>Go offline and keep writing. Your changes merge when you come back.</p>
-          <div className="login-diagram" aria-hidden="true">
-            <span className="login-node is-a" />
-            <span className="login-line is-solid" />
-            <span className="login-dot" />
-            <span className="login-line is-dashed" />
-            <span className="login-dot" />
-            <span className="login-line is-solid" />
-            <span className="login-node is-b" />
+      <div className="home-page">
+        <header className="home-header">
+          <Link className="brand" href="/" aria-label="SyncSpace home">
+            <BrandLogo />
+            <span>SyncSpace</span>
+          </Link>
+          <div className="home-header-actions">
+            <button type="button" className="home-link-btn" onClick={() => goToAuth("login")}>
+              Sign in
+            </button>
+            <button type="button" className="home-primary-btn" onClick={() => goToAuth("signup")}>
+              Get started
+            </button>
           </div>
-        </section>
+        </header>
 
-        <section className="login-panel" aria-labelledby="auth-title">
-          <h2 id="auth-title">Who do you want to be?</h2>
-          <p className="login-panel-sub">
-            No sign-up. The server decides what each role can do.
-          </p>
-
-          <div className="role-rows">
-            {DEMO_ROLE_CARDS.map((card) => (
-              <div className="role-row" key={card.username}>
-                <span
-                  className="role-avatar"
-                  style={{ backgroundColor: card.color }}
-                  aria-hidden="true"
-                >
-                  {card.initial}
-                </span>
-                <span className="role-row-text">
-                  <strong>{card.heading}</strong>
-                  <small>{card.description}</small>
-                </span>
-                <button
-                  type="button"
-                  className="role-signin"
-                  disabled={demoBusy !== null}
-                  onClick={() => void signInAsDemo(card.username)}
-                >
-                  {demoBusy === card.username ? "Please wait…" : "Sign in"}
+        <main className="home-main">
+          <section className="home-hero-grid" aria-labelledby="home-title">
+            <div className="home-hero">
+              <p className="auth-eyebrow">OFFLINE-FIRST COLLABORATIVE DOCUMENTS</p>
+              <h1 id="home-title">Write together. Keep working offline.</h1>
+              <p className="home-subtitle">
+                SyncSpace brings real-time editing and reliable offline sync into one simple workspace.
+              </p>
+              <div className="home-cta-row">
+                <button type="button" className="home-primary-btn" onClick={() => goToAuth("signup")}>
+                  Sign up
+                </button>
+                <button type="button" className="home-secondary-btn" onClick={() => goToAuth("login")}>
+                  Log in
                 </button>
               </div>
-            ))}
-          </div>
+            </div>
+            <div
+              className="home-hero-image"
+              role="img"
+              aria-label="SyncSpace collaborative editor interface"
+            />
+          </section>
 
-          <div className="auth-divider"><span>or continue with email</span></div>
+          <LandingCrdtPreview />
 
-          <form className="auth-form" onSubmit={submit}>
-            <label>
-              Email
-              <input
-                autoComplete="email"
-                maxLength={254}
-                required
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-              />
-            </label>
-            <label>
-              Password
-              <span className="auth-password-input">
-                <input
-                  autoComplete="current-password"
-                  minLength={1}
-                  maxLength={128}
-                  required
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                />
-                <button
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  aria-pressed={showPassword}
-                  className="password-visibility"
-                  type="button"
-                  onClick={() => setShowPassword((visible) => !visible)}
-                >
-                  {showPassword ? (
-                    <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none">
-                      <path d="M3 3l18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M9.9 5.2A10.8 10.8 0 0 1 12 5c5 0 8.5 4.2 9.5 6.4a1.4 1.4 0 0 1 0 1.2 12.8 12.8 0 0 1-3.1 4M6.2 6.2a13 13 0 0 0-3.7 5.2 1.4 1.4 0 0 0 0 1.2A10.8 10.8 0 0 0 12 19c.8 0 1.5-.1 2.2-.3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  ) : (
-                    <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none">
-                      <path d="M2.5 12s3.4-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.4-6.5-9.5-6.5S2.5 12 2.5 12Z" stroke="currentColor" strokeWidth="1.7" />
-                      <circle cx="12" cy="12" r="2.7" stroke="currentColor" strokeWidth="1.7" />
-                    </svg>
-                  )}
-                </button>
-              </span>
-              <small>Use at least 12 characters.</small>
-            </label>
-            <button className="auth-submit" type="submit" disabled={busy}>
-              {busy ? "Please wait…" : "Sign in"}
-            </button>
-          </form>
-          <p className="auth-switch">
-            New to SyncSpace?{" "}
-            <button
-              type="button"
-              onClick={() => {
-                setMode("signup");
-                setError("");
-                setNotice("");
-              }}
-            >
-              Create an account
-            </button>
-          </p>
-
-          {notice && <p className="auth-notice" role="status">{notice}</p>}
-          {error && <p className="auth-error" role="alert">{error}</p>}
-        </section>
-      </main>
+          <section className="home-features" aria-label="Core capabilities">
+            <article className="home-feature-card">
+              <h2>Real-time collaboration</h2>
+              <p>Edit the same document with live updates and clear presence.</p>
+            </article>
+            <article className="home-feature-card">
+              <h2>Offline-ready</h2>
+              <p>Keep writing without a connection, then sync edits when it returns.</p>
+            </article>
+            <article className="home-feature-card">
+              <h2>Branches & roles</h2>
+              <p>Explore document branches and share work with server-enforced roles.</p>
+            </article>
+          </section>
+        </main>
+      </div>
     );
   }
 
   return (
-    <main className="auth-page">
-      <section className="auth-card" aria-labelledby="auth-title">
-        <Link className="brand auth-brand" href="/" aria-label="SyncSpace home">
-          <span className="brand-mark">S</span>
-          SyncSpace
+    <div className="auth-page">
+      <header className="home-header auth-header">
+        <Link className="brand" href="/" onClick={() => setMode("home")}>
+          <BrandLogo />
+          <span>SyncSpace</span>
         </Link>
-        <p className="auth-eyebrow">YOUR SHARED WORKSPACE</p>
+        <div className="home-header-actions">
+          <button type="button" className="home-link-btn" onClick={() => goToAuth("login")}>
+            Sign in
+          </button>
+          <button type="button" className="home-primary-btn" onClick={() => goToAuth("signup")}>
+            Get started
+          </button>
+        </div>
+      </header>
+      <main className="auth-main">
+        <section className="auth-card" aria-labelledby="auth-title">
         <h1 id="auth-title">
           {mode === "signup" ? "Create your account" : "Welcome back"}
         </h1>
         <p className="auth-description">
           {mode === "signup"
-            ? "Sign up to start collaborating."
+            ? "Sign up to create documents, invite collaborators, and edit offline."
             : "Sign in to continue to your workspace."}
         </p>
 
-            <form className="auth-form" onSubmit={submit}>
-              {mode === "signup" && (
-                <label>
-                  Display name
-                  <input
-                    autoComplete="name"
-                    maxLength={80}
-                    required
-                    value={displayName}
-                    onChange={(event) => setDisplayName(event.target.value)}
-                  />
-                </label>
-              )}
-              <label>
-                Email
-                <input
-                  autoComplete="email"
-                  maxLength={254}
-                  required
-                  type="email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                />
-              </label>
-              <label>
-                Password
-                <span className="auth-password-input">
-                  <input
-                    autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                    minLength={mode === "signup" ? 12 : 1}
-                    maxLength={128}
-                    required
-                    type={showPassword ? "text" : "password"}
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                  />
-                  <button
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    aria-pressed={showPassword}
-                    className="password-visibility"
-                    type="button"
-                    onClick={() => setShowPassword((visible) => !visible)}
-                  >
-                    {showPassword ? (
-                      <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none">
-                        <path d="M3 3l18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M9.9 5.2A10.8 10.8 0 0 1 12 5c5 0 8.5 4.2 9.5 6.4a1.4 1.4 0 0 1 0 1.2 12.8 12.8 0 0 1-3.1 4M6.2 6.2a13 13 0 0 0-3.7 5.2 1.4 1.4 0 0 0 0 1.2A10.8 10.8 0 0 0 12 19c.8 0 1.5-.1 2.2-.3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                    ) : (
-                      <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none">
-                        <path d="M2.5 12s3.4-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.4 6.5-9.5 6.5S2.5 12 2.5 12Z" stroke="currentColor" strokeWidth="1.7" />
-                        <circle cx="12" cy="12" r="2.7" stroke="currentColor" strokeWidth="1.7" />
-                      </svg>
-                    )}
-                  </button>
-                </span>
-                {mode === "signup" && <small>Use at least 12 characters.</small>}
-              </label>
-              <button className="auth-submit" type="submit" disabled={busy}>
-                {busy ? "Please wait…" : mode === "signup" ? "Create account" : "Sign in"}
-              </button>
-            </form>
-            <p className="auth-switch">
-              {mode === "signup" ? "Already have an account?" : "New to SyncSpace?"}{" "}
+        <form className="auth-form" onSubmit={submit}>
+          {mode === "signup" && (
+            <label>
+              Display name
+              <input
+                autoComplete="name"
+                maxLength={80}
+                required
+                value={displayName}
+                onChange={(event) => setDisplayName(event.target.value)}
+              />
+            </label>
+          )}
+          <label>
+            Email
+            <input
+              autoComplete="email"
+              maxLength={254}
+              required
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+          </label>
+          <label>
+            Password
+            <span className="auth-password-input">
+              <input
+                autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                minLength={mode === "signup" ? 12 : 1}
+                maxLength={128}
+                required
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
               <button
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                className="password-visibility"
                 type="button"
-                onClick={() => {
-                  setMode(mode === "signup" ? "login" : "signup");
-                  setError("");
-                  setNotice("");
-                }}
+                onClick={() => setShowPassword((visible) => !visible)}
               >
-                {mode === "signup" ? "Sign in" : "Create an account"}
+                {showPassword ? (
+                  <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none">
+                    <path d="M3 3l18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M9.9 5.2A10.8 10.8 0 0 1 12 5c5 0 8.5 4.2 9.5 6.4a1.4 1.4 0 0 1 0 1.2 12.8 12.8 0 0 1-3.1 4M6.2 6.2a13 13 0 0 0-3.7 5.2 1.4 1.4 0 0 0 0 1.2A10.8 10.8 0 0 0 12 19c.8 0 1.5-.1 2.2-.3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                ) : (
+                  <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none">
+                    <path d="M2.5 12s3.4-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.4-6.5-9.5-6.5S2.5 12 2.5 12Z" stroke="currentColor" strokeWidth="1.7" />
+                    <circle cx="12" cy="12" r="2.7" stroke="currentColor" strokeWidth="1.7" />
+                  </svg>
+                )}
               </button>
-            </p>
+            </span>
+            {mode === "signup" && <small>Use at least 12 characters.</small>}
+          </label>
+          <button className="auth-submit" type="submit" disabled={busy}>
+            {busy ? "Please wait…" : mode === "signup" ? "Create account" : "Sign in"}
+          </button>
+        </form>
+        <p className="auth-switch">
+          {mode === "signup" ? "Already have an account?" : "New to SyncSpace?"}{" "}
+          <button
+            type="button"
+            onClick={() => goToAuth(mode === "signup" ? "login" : "signup")}
+          >
+            {mode === "signup" ? "Sign in" : "Create an account"}
+          </button>
+        </p>
 
         {notice && <p className="auth-notice" role="status">{notice}</p>}
         {error && <p className="auth-error" role="alert">{error}</p>}
-      </section>
-    </main>
+        </section>
+      </main>
+    </div>
   );
 }

@@ -47,8 +47,8 @@ const dbReady = await prisma
   .catch(() => false);
 const skip = dbReady ? false : "requires a reachable DATABASE_URL";
 
-const OWNER_ID = "00000000-0000-4000-8000-000000000001";
-const EDITOR_ID = "00000000-0000-4000-8000-000000000002";
+let ownerId = "";
+let editorId = "";
 
 const parentId = `apitest-branch-parent-${randomUUID()}`;
 const branchDocName = `${parentId}:branch:${randomUUID()}`;
@@ -103,17 +103,26 @@ function storedText(state: Uint8Array | null): string {
 describe("branch editor offline demotion (integration)", { skip }, () => {
   before(async () => {
     await initializeDatabase();
+    const owner = await prisma.user.create({
+      data: { displayName: "Branch demotion test owner" },
+    });
+    const editor = await prisma.user.create({
+      data: { displayName: "Branch demotion test editor" },
+    });
+    ownerId = owner.id;
+    editorId = editor.id;
+
     const emptyState = Y.encodeStateAsUpdate(new Y.Doc());
     await prisma.document.create({
       data: {
         id: parentId,
         title: "Branch demotion test parent",
-        ownerId: OWNER_ID,
+        ownerId,
         members: {
           createMany: {
             data: [
-              { userId: OWNER_ID, role: "OWNER" },
-              { userId: EDITOR_ID, role: "EDITOR" },
+              { userId: ownerId, role: "OWNER" },
+              { userId: editorId, role: "EDITOR" },
             ],
           },
         },
@@ -128,7 +137,7 @@ describe("branch editor offline demotion (integration)", { skip }, () => {
           documentName: branchDocName,
           snapshot: Buffer.from(emptyState),
           baseContent: [],
-          createdBy: OWNER_ID,
+          createdBy: ownerId,
         },
       }),
       prisma.collaborativeDocument.create({
@@ -195,7 +204,7 @@ describe("branch editor offline demotion (integration)", { skip }, () => {
     const provider = new HocuspocusProvider({
       websocketProvider: socket,
       name: branchDocName,
-      token: createAccessToken(EDITOR_ID),
+      token: createAccessToken(editorId),
       document: doc,
       onAuthenticated: ({ scope }) => {
         state.scope = scope;
@@ -273,7 +282,7 @@ describe("branch editor offline demotion (integration)", { skip }, () => {
     // While "away", the owner demotes Bo to viewer; the server closes the
     // branch connections exactly like the role-change endpoint does.
     await prisma.documentMember.update({
-      where: { documentId_userId: { documentId: parentId, userId: EDITOR_ID } },
+      where: { documentId_userId: { documentId: parentId, userId: editorId } },
       data: { role: "VIEWER" },
     });
     hocuspocus.closeConnections(parentId);
@@ -303,7 +312,7 @@ describe("branch editor offline demotion (integration)", { skip }, () => {
     const provider2 = new HocuspocusProvider({
       websocketProvider: socket2,
       name: branchDocName,
-      token: createAccessToken(EDITOR_ID),
+      token: createAccessToken(editorId),
       document: doc,
       onAuthenticated: ({ scope }) => {
         state.scope = scope;
@@ -337,7 +346,7 @@ describe("branch editor offline demotion (integration)", { skip }, () => {
     provider2.configuration.websocketProvider.disconnect();
     const savedText = await savePrivateRecoveryCopy(
       doc,
-      EDITOR_ID,
+      editorId,
       "demoted",
       branchDocName,
     );
@@ -346,10 +355,10 @@ describe("branch editor offline demotion (integration)", { skip }, () => {
       "private copy contains the refused draft",
     );
     await persistence.clearData();
-    await markPrivateRecoveryComplete(EDITOR_ID, branchDocName);
+    await markPrivateRecoveryComplete(editorId, branchDocName);
     state.hasOfflineEdits = false;
 
-    const copy = await readPrivateRecoveryCopy(EDITOR_ID, branchDocName);
+    const copy = await readPrivateRecoveryCopy(editorId, branchDocName);
     assert.equal(copy?.status, "complete");
     assert.ok(copy?.text.includes("offline branch draft"));
 
@@ -371,7 +380,7 @@ describe("branch editor offline demotion (integration)", { skip }, () => {
     const provider3 = new HocuspocusProvider({
       websocketProvider: socket3,
       name: branchDocName,
-      token: createAccessToken(EDITOR_ID),
+      token: createAccessToken(editorId),
       document: doc,
       onSynced: ({ state: synced }) => {
         state.synced = synced;
@@ -429,8 +438,9 @@ describe("branch editor offline demotion (integration)", { skip }, () => {
     await prisma.document.deleteMany({ where: { id: parentId } });
     await clearDocument(branchDocName).catch(() => undefined);
     await clearDocument(
-      `syncspace:private-copy:${EDITOR_ID}:${branchDocName}`,
+      `syncspace:private-copy:${editorId}:${branchDocName}`,
     ).catch(() => undefined);
+    await prisma.user.deleteMany({ where: { id: { in: [ownerId, editorId] } } });
     await prisma.$disconnect().catch(() => undefined);
   });
 });

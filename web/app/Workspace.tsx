@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { API_URL } from "./env";
-const DEMO_DOCUMENT_ID = "syncspace-demo";
 
 type WorkspaceDocument = {
   id: string;
   title: string;
   ownerId: string;
+  ownerDisplayName?: string;
   role: string;
   createdAt: string;
 };
@@ -26,9 +26,10 @@ type ActivityItem = {
   createdAt: string;
 };
 
+type InviteRole = "EDITOR" | "COMMENTER" | "VIEWER";
+
 function roleColor(role: string): string {
   const key = role.toLowerCase();
-  // Calm single-hue avatars: teal for the owner, slate for everyone else.
   return key === "owner" ? "#0f766e" : "#47506b";
 }
 
@@ -53,8 +54,8 @@ function formatClock(value: string): string {
 }
 
 /**
- * Workspace screen: document list, members of the shared room, and today's
- * activity. Opening a document hands off to the collaborative editor.
+ * Workspace screen: document list, members & invite controls for the selected
+ * document, and today's activity. Opening a document hands off to the editor.
  */
 export default function Workspace({
   token,
@@ -68,6 +69,7 @@ export default function Workspace({
   onSessionExpired: () => void;
 }) {
   const [documents, setDocuments] = useState<WorkspaceDocument[]>([]);
+  const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -78,30 +80,21 @@ export default function Workspace({
   const [myId, setMyId] = useState<string | null>(null);
   const [busyMemberId, setBusyMemberId] = useState<string | null>(null);
   const [confirmingRemoveId, setConfirmingRemoveId] = useState<string | null>(null);
+  const [confirmingDeleteDocId, setConfirmingDeleteDocId] = useState<string | null>(null);
+  const [deletingDocId, setDeletingDocId] = useState<string | null>(null);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState<InviteRole>("EDITOR");
+  const [inviting, setInviting] = useState(false);
   const [memberNotice, setMemberNotice] = useState("");
 
-  const load = useCallback(async () => {
+  const loadDocumentsAndMe = useCallback(async () => {
     const headers = { authorization: `Bearer ${token}` };
     try {
-      const [documentsResponse, membersResponse, activityResponse, meResponse] =
-        await Promise.all([
-          fetch(`${API_URL}/documents`, { headers, cache: "no-store" }),
-          fetch(`${API_URL}/documents/${DEMO_DOCUMENT_ID}/members`, {
-            headers,
-            cache: "no-store",
-          }),
-          fetch(`${API_URL}/documents/${DEMO_DOCUMENT_ID}/activity?limit=10`, {
-            headers,
-            cache: "no-store",
-          }),
-          fetch(`${API_URL}/auth/me`, { headers, cache: "no-store" }),
-        ]);
-      if (
-        documentsResponse.status === 401 ||
-        membersResponse.status === 401 ||
-        activityResponse.status === 401 ||
-        meResponse.status === 401
-      ) {
+      const [documentsResponse, meResponse] = await Promise.all([
+        fetch(`${API_URL}/documents`, { headers, cache: "no-store" }),
+        fetch(`${API_URL}/auth/me`, { headers, cache: "no-store" }),
+      ]);
+      if (documentsResponse.status === 401 || meResponse.status === 401) {
         onSessionExpired();
         return;
       }
@@ -110,25 +103,21 @@ export default function Workspace({
       const documentsBody = (await documentsResponse.json().catch(() => ({}))) as {
         documents?: WorkspaceDocument[];
       };
-      setDocuments(Array.isArray(documentsBody.documents) ? documentsBody.documents : []);
+      const loadedDocs = Array.isArray(documentsBody.documents) ? documentsBody.documents : [];
+      setDocuments(loadedDocs);
+      setSelectedDocId((current) =>
+        current && loadedDocs.some((doc) => doc.id === current) ? current : (loadedDocs[0]?.id ?? null),
+      );
 
-      if (membersResponse.ok) {
-        const membersBody = (await membersResponse.json().catch(() => ({}))) as {
-          members?: Member[];
-        };
-        setMembers(Array.isArray(membersBody.members) ? membersBody.members : []);
-      }
-      if (activityResponse.ok) {
-        const activityBody = (await activityResponse.json().catch(() => ({}))) as {
-          activity?: ActivityItem[];
-        };
-        setActivity(Array.isArray(activityBody.activity) ? activityBody.activity : []);
-      }
       if (meResponse.ok) {
         const meBody = (await meResponse.json().catch(() => ({}))) as {
           user?: { id?: string };
         };
         setMyId(meBody.user?.id ?? null);
+      }
+      if (loadedDocs.length === 0) {
+        setMembers([]);
+        setActivity([]);
       }
       setError("");
     } catch (loadError) {
@@ -140,10 +129,58 @@ export default function Workspace({
     }
   }, [onSessionExpired, token]);
 
+  const loadSelectedDetails = useCallback(
+    async (documentId: string | null) => {
+      if (!documentId) {
+        setMembers([]);
+        setActivity([]);
+        return;
+      }
+      const headers = { authorization: `Bearer ${token}` };
+      try {
+        const [membersResponse, activityResponse] = await Promise.all([
+          fetch(`${API_URL}/documents/${documentId}/members`, {
+            headers,
+            cache: "no-store",
+          }),
+          fetch(`${API_URL}/documents/${documentId}/activity?limit=10`, {
+            headers,
+            cache: "no-store",
+          }),
+        ]);
+        if (membersResponse.status === 401 || activityResponse.status === 401) {
+          onSessionExpired();
+          return;
+        }
+        if (membersResponse.ok) {
+          const membersBody = (await membersResponse.json().catch(() => ({}))) as {
+            members?: Member[];
+          };
+          setMembers(Array.isArray(membersBody.members) ? membersBody.members : []);
+        }
+        if (activityResponse.ok) {
+          const activityBody = (await activityResponse.json().catch(() => ({}))) as {
+            activity?: ActivityItem[];
+          };
+          setActivity(Array.isArray(activityBody.activity) ? activityBody.activity : []);
+        }
+      } catch {
+        // Keep workspace usable even if side-panel details fail transiently.
+      }
+    },
+    [onSessionExpired, token],
+  );
+
   useEffect(() => {
-    const timer = window.setTimeout(() => void load(), 0);
+    const timer = window.setTimeout(() => void loadDocumentsAndMe(), 0);
     return () => window.clearTimeout(timer);
-  }, [load]);
+  }, [loadDocumentsAndMe]);
+
+  useEffect(() => {
+    if (!selectedDocId) return;
+    const timer = window.setTimeout(() => void loadSelectedDetails(selectedDocId), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadSelectedDetails, selectedDocId]);
 
   async function createDocument(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -179,13 +216,81 @@ export default function Workspace({
     }
   }
 
+  async function deleteDocument(document: WorkspaceDocument) {
+    setDeletingDocId(document.id);
+    setError("");
+    setMemberNotice("");
+    try {
+      const response = await fetch(`${API_URL}/documents/${document.id}`, {
+        method: "DELETE",
+        headers: { authorization: `Bearer ${token}` },
+      });
+      if (response.status === 401) {
+        onSessionExpired();
+        return;
+      }
+      if (!response.ok) {
+        const body = (await response.json().catch(() => ({}))) as {
+          error?: { message?: string };
+        };
+        throw new Error(body.error?.message ?? "Could not delete the document.");
+      }
+      setConfirmingDeleteDocId(null);
+      await loadDocumentsAndMe();
+    } catch (deleteError) {
+      setError(deleteError instanceof Error ? deleteError.message : "Could not delete the document.");
+    } finally {
+      setDeletingDocId(null);
+    }
+  }
+
+  async function inviteMember(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedDocId) return;
+    const email = inviteEmail.trim();
+    if (!email) return;
+    setInviting(true);
+    setMemberNotice("");
+    setError("");
+    try {
+      const response = await fetch(`${API_URL}/documents/${selectedDocId}/members`, {
+        method: "PUT",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ email, role: inviteRole }),
+      });
+      const body = (await response.json().catch(() => ({}))) as {
+        member?: Member;
+        error?: { message?: string };
+      };
+      if (response.status === 401) {
+        onSessionExpired();
+        return;
+      }
+      if (!response.ok || !body.member) {
+        throw new Error(body.error?.message ?? "Could not invite that user.");
+      }
+      setInviteEmail("");
+      setMemberNotice(`Added ${body.member.displayName} as ${body.member.role.toLowerCase()}.`);
+      await loadSelectedDetails(selectedDocId);
+      window.dispatchEvent(new Event("syncspace:activity-changed"));
+    } catch (inviteError) {
+      setError(inviteError instanceof Error ? inviteError.message : "Could not invite that user.");
+    } finally {
+      setInviting(false);
+    }
+  }
+
   async function changeMemberRole(member: Member, role: string) {
+    if (!selectedDocId) return;
     setBusyMemberId(member.id);
     setMemberNotice("");
     setError("");
     try {
       const response = await fetch(
-        `${API_URL}/documents/${DEMO_DOCUMENT_ID}/members/${member.id}`,
+        `${API_URL}/documents/${selectedDocId}/members/${member.id}`,
         {
           method: "PATCH",
           headers: {
@@ -208,7 +313,7 @@ export default function Workspace({
       setMemberNotice(
         `${member.displayName} is now ${role.toLowerCase()}. Their open editors will reconnect with the new role.`,
       );
-      await load();
+      await loadSelectedDetails(selectedDocId);
       window.dispatchEvent(new Event("syncspace:activity-changed"));
     } catch (changeError) {
       setError(changeError instanceof Error ? changeError.message : "Could not change the role.");
@@ -218,12 +323,13 @@ export default function Workspace({
   }
 
   async function removeMember(member: Member) {
+    if (!selectedDocId) return;
     setBusyMemberId(member.id);
     setMemberNotice("");
     setError("");
     try {
       const response = await fetch(
-        `${API_URL}/documents/${DEMO_DOCUMENT_ID}/members/${member.id}`,
+        `${API_URL}/documents/${selectedDocId}/members/${member.id}`,
         {
           method: "DELETE",
           headers: { authorization: `Bearer ${token}` },
@@ -237,8 +343,8 @@ export default function Workspace({
         throw new Error("Could not remove the member.");
       }
       setConfirmingRemoveId(null);
-      setMemberNotice(`${member.displayName} was removed from Project notes.`);
-      await load();
+      setMemberNotice(`${member.displayName} was removed from ${selectedDoc?.title ?? "the document"}.`);
+      await loadSelectedDetails(selectedDocId);
       window.dispatchEvent(new Event("syncspace:activity-changed"));
     } catch (removeError) {
       setError(removeError instanceof Error ? removeError.message : "Could not remove the member.");
@@ -248,9 +354,8 @@ export default function Workspace({
   }
 
   const namesById = new Map(members.map((member) => [member.id, member.displayName]));
-  const myDemoRole =
-    documents.find((document) => document.id === DEMO_DOCUMENT_ID)?.role ?? null;
-  const canManageMembers = myDemoRole === "OWNER";
+  const selectedDoc = documents.find((document) => document.id === selectedDocId) ?? null;
+  const canManageMembers = selectedDoc?.role === "OWNER";
   const dotColors = ["#0f766e", "#5b8a72", "#47506b", "#3f7d6b"];
 
   return (
@@ -266,14 +371,16 @@ export default function Workspace({
           <button
             type="button"
             className="workspace-nav"
-            onClick={() => onOpenDocument({ id: DEMO_DOCUMENT_ID, title: "Project notes" })}
+            disabled={!selectedDoc}
+            onClick={() => selectedDoc && onOpenDocument({ id: selectedDoc.id, title: selectedDoc.title })}
           >
             Editor
           </button>
           <button
             type="button"
             className="workspace-nav"
-            onClick={() => onOpenDocument({ id: DEMO_DOCUMENT_ID, title: "Project notes" })}
+            disabled={!selectedDoc}
+            onClick={() => selectedDoc && onOpenDocument({ id: selectedDoc.id, title: selectedDoc.title })}
           >
             Sync Lab
           </button>
@@ -282,11 +389,41 @@ export default function Workspace({
           </button>
         </nav>
 
-        <h2 className="workspace-members-title">Members</h2>
+        <h2 className="workspace-members-title">
+          {selectedDoc ? `Members · ${selectedDoc.title}` : "Members"}
+        </h2>
         {memberNotice && (
           <p className="member-notice" role="status">
             {memberNotice}
           </p>
+        )}
+        {canManageMembers && (
+          <form className="invite-member-form" onSubmit={inviteMember}>
+            <input
+              type="email"
+              value={inviteEmail}
+              onChange={(event) => setInviteEmail(event.target.value)}
+              placeholder="Invite by email"
+              aria-label="Collaborator email"
+              maxLength={254}
+              required
+            />
+            <div className="invite-member-actions">
+              <select
+                aria-label="Invited role"
+                value={inviteRole}
+                disabled={inviting}
+                onChange={(event) => setInviteRole(event.target.value as InviteRole)}
+              >
+                <option value="EDITOR">Editor</option>
+                <option value="COMMENTER">Commenter</option>
+                <option value="VIEWER">Viewer</option>
+              </select>
+              <button type="submit" disabled={inviting || !inviteEmail.trim()}>
+                {inviting ? "Inviting…" : "Invite"}
+              </button>
+            </div>
+          </form>
         )}
         <ul className="workspace-members">
           {members.map((member) => {
@@ -356,7 +493,8 @@ export default function Workspace({
               </li>
             );
           })}
-          {members.length === 0 && <li className="workspace-members-empty">Loading members…</li>}
+          {!selectedDoc && <li className="workspace-members-empty">Create a document to invite collaborators.</li>}
+          {selectedDoc && members.length === 0 && <li className="workspace-members-empty">Loading members…</li>}
         </ul>
       </aside>
 
@@ -401,11 +539,15 @@ export default function Workspace({
                 <th scope="col">Owner</th>
                 <th scope="col">Your role</th>
                 <th scope="col">Created</th>
+                <th scope="col">Actions</th>
               </tr>
             </thead>
             <tbody>
               {documents.map((document) => (
-                <tr key={document.id}>
+                <tr
+                  key={document.id}
+                  className={document.id === selectedDocId ? "is-selected-doc" : undefined}
+                >
                   <td>
                     <button
                       type="button"
@@ -415,21 +557,67 @@ export default function Workspace({
                       {document.title}
                     </button>
                   </td>
-                  <td>{namesById.get(document.ownerId) ?? document.ownerId.slice(0, 8)}</td>
+                  <td>
+                    {document.ownerDisplayName ??
+                      namesById.get(document.ownerId) ??
+                      document.ownerId.slice(0, 8)}
+                  </td>
                   <td className="capitalize-cell">{document.role.toLowerCase()}</td>
                   <td>{formatEdited(document.createdAt)}</td>
+                  <td className="document-actions-cell">
+                    <button
+                      type="button"
+                      className="member-remove-button"
+                      onClick={() => setSelectedDocId(document.id)}
+                    >
+                      {document.id === selectedDocId ? "Selected" : "Manage"}
+                    </button>
+                    {document.role === "OWNER" && (
+                      confirmingDeleteDocId === document.id ? (
+                        <>
+                          <button
+                            type="button"
+                            className="member-remove-button"
+                            disabled={deletingDocId !== null}
+                            onClick={() => void deleteDocument(document)}
+                          >
+                            {deletingDocId === document.id ? "Deleting…" : "Confirm"}
+                          </button>
+                          <button
+                            type="button"
+                            className="member-remove-button"
+                            disabled={deletingDocId !== null}
+                            onClick={() => setConfirmingDeleteDocId(null)}
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="member-remove-button"
+                          disabled={deletingDocId !== null}
+                          onClick={() => setConfirmingDeleteDocId(document.id)}
+                        >
+                          Delete
+                        </button>
+                      )
+                    )}
+                  </td>
                 </tr>
               ))}
               {documents.length === 0 && (
                 <tr>
-                  <td colSpan={4}>No documents yet. Create your first one above.</td>
+                  <td colSpan={5}>No documents yet. Create your first one above.</td>
                 </tr>
               )}
             </tbody>
           </table>
         )}
 
-        <h2 className="workspace-today-title">Today</h2>
+        <h2 className="workspace-today-title">
+          {selectedDoc ? `Today · ${selectedDoc.title}` : "Today"}
+        </h2>
         {activity.length === 0 ? (
           <p className="activity-empty">No activity yet today.</p>
         ) : (

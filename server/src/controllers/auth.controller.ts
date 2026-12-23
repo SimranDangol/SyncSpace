@@ -2,16 +2,10 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { ConflictError, UnauthorizedError } from "../errors/AppError.js";
-import { createAccessToken, ACCESS_TOKEN_LIFETIME_SECONDS } from "../auth/token.js";
+import { createAccessToken, ACCESS_TOKEN_LIFETIME_SECONDS, verifyAccessToken } from "../auth/token.js";
 import { hashPassword, verifyAgainstDummyHash, verifyPassword } from "../auth/password.js";
-import { ensureDemoRoomMembership } from "../services/authorization.service.js";
-import { verifyAccessToken } from "../auth/token.js";
 
 const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
-
-const demoLoginSchema = z.strictObject({
-  username: z.enum(["owner", "editor", "viewer"]),
-});
 
 const signUpSchema = z.strictObject({
   email: emailSchema,
@@ -52,20 +46,6 @@ function isUniqueConstraintError(error: unknown): boolean {
   );
 }
 
-/**
- * Demo identities are intentionally public and are not suitable for real user data.
- */
-export async function demoLogin(req: Request, res: Response): Promise<void> {
-  const { username } = demoLoginSchema.parse(req.body);
-  const user = await prisma.user.findUnique({ where: { username } });
-
-  if (!user) {
-    throw new UnauthorizedError("Unknown demo user", "INVALID_DEMO_USER");
-  }
-
-  res.status(200).json(authResponse(user));
-}
-
 export async function signUp(req: Request, res: Response): Promise<void> {
   const input = signUpSchema.parse(req.body);
   const passwordHash = await hashPassword(input.password);
@@ -79,7 +59,6 @@ export async function signUp(req: Request, res: Response): Promise<void> {
       },
     });
 
-    await ensureDemoRoomMembership(user.id);
     // No email verification step: the account is active immediately and the
     // client is signed in with the returned token.
     res.status(201).json(authResponse(user));
