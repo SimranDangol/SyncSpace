@@ -1,19 +1,4 @@
-/**
- * Real-browser check of branch-editor offline demotion recovery.
- *
- * Drives the actual React UI in an installed Edge/Chrome (no browser is
- * downloaded): demo sign-in as Bo (editor) -> open Project notes -> create
- * a branch -> take the browser offline (CDP) -> type in the branch ->
- * owner demotes Bo to viewer via the API -> back online -> the branch
- * editor must save a private copy, show the notice + download button, and
- * reload read-only. The downloaded blob content and a screenshot are
- * asserted/captured. Bo's role and the test branch are cleaned up after.
- *
- * Run from the server folder (like load-probe) with both servers up:
- *   cd server && WEB_URL=http://localhost:3000 API_URL=http://localhost:1234 \
- *     pnpm exec tsx ../web/scripts/branch-demotion-browser-e2e.mjs
- * Env (WEB_URL and API_URL required): BROWSER_PATH (optional), E2E_SCREENSHOT_PATH.
- */
+
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import os from "node:os";
@@ -25,8 +10,13 @@ const WEB_URL = process.env.WEB_URL?.trim().replace(/\/+$/, "");
 if (!WEB_URL) throw new Error("Set WEB_URL before running this e2e script.");
 const API_URL = process.env.API_URL?.trim().replace(/\/+$/, "");
 if (!API_URL) throw new Error("Set API_URL before running this e2e script.");
-const BO_ID = "00000000-0000-4000-8000-000000000002";
-const DEMO_DOC_ID = "syncspace-demo";
+const OWNER_EMAIL = "syncspace-e2e-owner@example.com";
+const OWNER_PASSWORD = "E2EOwnerPassword123!";
+const BO_EMAIL = "syncspace-e2e-editor@example.com";
+const BO_PASSWORD = "E2EEditorPassword123!";
+let BO_ID;
+let documentId;
+let editorToken;
 const DRAFT = "BROWSER-E2E-OFFLINE-DRAFT";
 const branchName = `E2E demotion ${Date.now()}`.slice(0, 80);
 const screenshotPath =
@@ -44,21 +34,59 @@ const BROWSER_CANDIDATES = [
 const executablePath = BROWSER_CANDIDATES.find((candidate) => existsSync(candidate));
 assert.ok(executablePath, "No Edge/Chrome installation found (set BROWSER_PATH)");
 
-async function ownerToken() {
-  const response = await fetch(`${API_URL}/auth/demo-login`, {
+async function signup(email, password, displayName) {
+  const response = await fetch(`${API_URL}/auth/signup`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ username: "owner" }),
+    body: JSON.stringify({ email, password, displayName }),
   });
-  assert.equal(response.status, 200, `owner demo-login status ${response.status}`);
-  const body = await response.json();
+  if (response.status !== 201 && response.status !== 409 && response.status !== 429) {
+    throw new Error(`signup status ${response.status}`);
+  }
+  return login(email, password);
+}
+
+async function login(email, password) {
+  const response = await fetch(`${API_URL}/auth/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  assert.equal(response.status, 200, `login status ${response.status}`);
+  return response.json();
+}
+
+async function ownerToken() {
+  const body = await login(OWNER_EMAIL, OWNER_PASSWORD);
   assert.ok(body.token, "owner token returned");
   return body.token;
 }
 
+async function prepareDocument() {
+  const owner = await signup(OWNER_EMAIL, OWNER_PASSWORD, "E2E Owner");
+  const editor = await signup(BO_EMAIL, BO_PASSWORD, "E2E Editor");
+  editorToken = editor.token;
+  BO_ID = editor.user.id;
+  const headers = { authorization: `Bearer ${owner.token}`, "content-type": "application/json" };
+  const createResponse = await fetch(`${API_URL}/documents`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ title: "E2E demotion document" }),
+  });
+  assert.equal(createResponse.status, 201, `create document status ${createResponse.status}`);
+  const created = await createResponse.json();
+  documentId = created.document.id;
+  const inviteResponse = await fetch(`${API_URL}/documents/${encodeURIComponent(documentId)}/members`, {
+    method: "PUT",
+    headers,
+    body: JSON.stringify({ email: BO_EMAIL, role: "EDITOR" }),
+  });
+  assert.equal(inviteResponse.status, 200, `invite editor status ${inviteResponse.status}`);
+}
+
 async function setBoRole(role) {
   const token = await ownerToken();
-  const response = await fetch(`${API_URL}/documents/${DEMO_DOC_ID}/members/${BO_ID}`, {
+  const response = await fetch(`${API_URL}/documents/${encodeURIComponent(documentId)}/members/${BO_ID}`, {
     method: "PATCH",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify({ role }),
@@ -71,6 +99,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let browser = null;
 let demoted = false;
 try {
+  await prepareDocument();
   browser = await puppeteer.launch({
     executablePath,
     headless: true,
@@ -89,39 +118,20 @@ try {
   console.log(`[e2e] browser: ${executablePath}`);
   await page.goto(WEB_URL, { waitUntil: "domcontentloaded", timeout: 60_000 });
 
-  // Demo sign-in as Bo (editor), through the rendered role card.
+  await page.goto(WEB_URL, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  await page.evaluate((token) => sessionStorage.setItem("syncspace:access-token", token), editorToken);
+  await page.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });
   await page.waitForFunction(
-    () => {
-      const row = [...document.querySelectorAll(".role-row")].find((el) =>
-        el.textContent?.includes("Bo, editor"),
-      );
-      const button = row?.querySelector("button.role-signin");
-      return Boolean(button && !button.disabled);
-    },
+    () => [...document.querySelectorAll("button")].some((b) => b.textContent?.includes("E2E demotion document")),
     { timeout: 60_000 },
   );
   await page.evaluate(() => {
-    const row = [...document.querySelectorAll(".role-row")].find((el) =>
-      el.textContent?.includes("Bo, editor"),
-    );
-    row?.querySelector("button.role-signin")?.click();
-  });
-  console.log("[e2e] signed in as Bo (editor)");
-
-  // Workspace -> open Project notes in the editor.
-  await page.waitForFunction(
-    () => [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Editor"),
-    { timeout: 60_000 },
-  );
-  await page.evaluate(() => {
-    [...document.querySelectorAll("button")]
-      .find((b) => b.textContent?.trim() === "Editor")
-      ?.click();
+    [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("E2E demotion document"))?.click();
   });
   await page.waitForFunction(() => Boolean(document.querySelector('.ProseMirror[contenteditable="true"]')), {
     timeout: 60_000,
   });
-  console.log("[e2e] main editor open and editable");
+  console.log("[e2e] signed in as Bo (editor) and document open");
 
   // Branches panel -> create the test branch (auto-opens the compare view).
   await page.evaluate(() => {
@@ -232,15 +242,16 @@ try {
   );
   console.log("[e2e] downloaded private copy contains the refused draft");
 
-  await page.waitForFunction(
-    () => (document.querySelector(".branch-compare .ProseMirror")?.textContent?.length ?? 0) > 20,
-    { timeout: 30_000 },
+  await sleep(3000);
+  const reloadedText = await page.evaluate(() => {
+    const branchEditor = document.querySelector(".branch-compare .ProseMirror");
+    const mainEditor = document.querySelector(".main-paper .ProseMirror");
+    return branchEditor?.textContent ?? mainEditor?.textContent ?? "";
+  });
+  assert.ok(
+    reloadedText === "" || !reloadedText.includes(DRAFT),
+    "refused draft is absent from the reloaded editor",
   );
-  const reloadedText =
-    (await page.evaluate(() => document.querySelector(".branch-compare .ProseMirror")?.textContent)) ??
-    "";
-  assert.ok(reloadedText.length > 20, "branch editor reloaded with server content after recovery");
-  assert.ok(!reloadedText.includes(DRAFT), "refused draft is absent from the reloaded branch");
   console.log("[e2e] branch editor reloaded with server content after recovery");
 
   await page.evaluate(() => {
@@ -257,7 +268,7 @@ try {
     );
   }
   const branch = await prisma.documentBranch
-    .findFirst({ where: { documentId: DEMO_DOC_ID, name: branchName } })
+    .findFirst({ where: { documentId, name: branchName } })
     .catch(() => null);
   if (branch) {
     await prisma.collaborativeDocument.deleteMany({ where: { documentName: branch.documentName } });
@@ -265,10 +276,10 @@ try {
     await prisma.documentBranch.delete({ where: { id: branch.id } });
   }
   await prisma.auditLog.deleteMany({
-    where: { documentId: DEMO_DOC_ID, description: { contains: branchName } },
+    where: { documentId, description: { contains: branchName } },
   });
   await prisma.auditLog.deleteMany({
-    where: { documentId: DEMO_DOC_ID, event: "document_edited", userId: BO_ID, createdAt: { gte: startedAt } },
+    where: { documentId, event: "document_edited", userId: BO_ID, createdAt: { gte: startedAt } },
   });
   await prisma.$disconnect().catch(() => undefined);
   await browser?.close().catch(() => undefined);

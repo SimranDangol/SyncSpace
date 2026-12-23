@@ -1,16 +1,4 @@
-/**
- * Responsive screenshot/overflow check across device sizes.
- *
- * Opens the login page, workspace, editor (with branch compare), and Sync
- * Lab at desktop/tablet/phone viewports in a real Edge/Chrome, saves
- * screenshots to the temp dir, and fails if any page has horizontal
- * overflow. Creates one throwaway branch per viewport and deletes it after.
- *
- * Run from the server folder (like load-probe) with both servers up:
- *   cd server && WEB_URL=http://localhost:3000 API_URL=http://localhost:1234 \
- *     pnpm exec tsx ../web/scripts/responsive-check.mjs
- * Env (WEB_URL and API_URL required): BROWSER_PATH (optional).
- */
+
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import os from "node:os";
