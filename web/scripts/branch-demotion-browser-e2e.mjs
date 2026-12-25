@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import puppeteer from "puppeteer-core";
+import { chromium } from "playwright";
 import { prisma } from "../../server/src/lib/prisma.ts";
 
 const WEB_URL = process.env.WEB_URL?.trim().replace(/\/+$/, "");
@@ -100,13 +100,13 @@ let browser = null;
 let demoted = false;
 try {
   await prepareDocument();
-  browser = await puppeteer.launch({
+  browser = await chromium.launch({
     executablePath,
     headless: true,
     args: ["--no-sandbox", "--disable-gpu", "--window-size=1400,900"],
-    defaultViewport: { width: 1400, height: 900 },
   });
-  const page = await browser.newPage();
+  const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const page = await context.newPage();
   page.on("pageerror", (error) => console.error("[pageerror]", error.message));
   page.on("console", (msg) => {
     const text = msg.text();
@@ -123,14 +123,17 @@ try {
   await page.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });
   await page.waitForFunction(
     () => [...document.querySelectorAll("button")].some((b) => b.textContent?.includes("E2E demotion document")),
+    null,
     { timeout: 60_000 },
   );
   await page.evaluate(() => {
     [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("E2E demotion document"))?.click();
   });
-  await page.waitForFunction(() => Boolean(document.querySelector('.ProseMirror[contenteditable="true"]')), {
-    timeout: 60_000,
-  });
+  await page.waitForFunction(
+    () => Boolean(document.querySelector('.ProseMirror[contenteditable="true"]')),
+    null,
+    { timeout: 60_000 },
+  );
   console.log("[e2e] signed in as Bo (editor) and document open");
 
   // Branches panel -> create the test branch (auto-opens the compare view).
@@ -140,12 +143,13 @@ try {
       ?.click();
   });
   await page.waitForSelector("#branch-name", { timeout: 30_000 });
-  await page.type("#branch-name", branchName);
+  await page.fill("#branch-name", branchName);
   await page.waitForFunction(
     () => {
       const button = document.querySelector(".branch-create-row button[type='submit']");
       return Boolean(button && !button.disabled);
     },
+    null,
     { timeout: 60_000 },
   );
   await page.evaluate(() => {
@@ -157,7 +161,7 @@ try {
   console.log(`[e2e] branch "${branchName}" created and editable`);
 
   // Go offline at the browser level, then type the refused draft locally.
-  const cdp = await page.createCDPSession();
+  const cdp = await context.newCDPSession(page);
   await cdp.send("Network.enable");
   await cdp.send("Network.emulateNetworkConditions", {
     offline: true,
@@ -165,7 +169,7 @@ try {
     downloadThroughput: 0,
     uploadThroughput: 0,
   });
-  await page.waitForFunction(() => navigator.onLine === false, { timeout: 15_000 });
+  await page.waitForFunction(() => navigator.onLine === false, null, { timeout: 15_000 });
   await page.click(".branch-compare .ProseMirror");
   await page.keyboard.down("Control");
   await page.keyboard.press("End");
@@ -173,8 +177,8 @@ try {
   await page.keyboard.type(` ${DRAFT}`, { delay: 15 });
   await page.waitForFunction(
     (draft) => document.querySelector(".branch-compare .ProseMirror")?.textContent?.includes(draft),
-    { timeout: 30_000 },
     DRAFT,
+    { timeout: 30_000 },
   );
   await sleep(1500);
   console.log("[e2e] offline draft typed in branch editor");
@@ -194,6 +198,7 @@ try {
   try {
     await page.waitForFunction(
       () => document.querySelector(".branch-compare")?.textContent?.includes("saved as a private copy"),
+      null,
       { timeout: 60_000 },
     );
   } catch (error) {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
-import puppeteer from "puppeteer-core";
+import { chromium } from "playwright";
 
 const API = "http://localhost:1234";
 const WEB = "http://localhost:3000";
@@ -92,8 +92,8 @@ async function openDocument(page, title, editable = true) {
         [...document.querySelectorAll(".document-name-button")].some(
           (button) => button.textContent?.trim() === name,
         ),
-      { timeout: 30_000 },
       title,
+      { timeout: 30_000 },
     );
   } catch (error) {
     await screenshot(page, "open-document-title-BLOCKED.png");
@@ -132,15 +132,13 @@ async function clickText(page, text) {
 let browser;
 try {
   const setupData = await setup();
-  browser = await puppeteer.launch({
+  browser = await chromium.launch({
     executablePath,
     headless: true,
-    protocolTimeout: 60_000,
     args: ["--no-sandbox", "--disable-gpu", "--window-size=1400,900"],
-    defaultViewport: { width: 1400, height: 900 },
   });
-  const ownerContext = await browser.createBrowserContext();
-  const collabContext = await browser.createBrowserContext();
+  const ownerContext = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const collabContext = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const owner = await ownerContext.newPage();
   const collab = await collabContext.newPage();
   for (const [label, page] of [["owner", owner], ["collaborator", collab]]) {
@@ -161,20 +159,23 @@ try {
   console.log("[check] both editor surfaces are mounted");
   await owner.waitForFunction(
     () => document.querySelectorAll(".presence-list .presence-avatar").length > 0,
+    null,
     { timeout: 20_000 },
   );
   await collab.waitForFunction(
     () => document.querySelectorAll(".presence-list .presence-avatar").length > 0,
+    null,
     { timeout: 20_000 },
   );
   await owner.click(".main-paper .ProseMirror");
   await owner.keyboard.type(" OWNER-LIVE-CHECK");
-  await collab.waitForFunction(() => document.querySelector(".main-paper .ProseMirror")?.textContent?.includes("OWNER-LIVE-CHECK"), { timeout: 30_000 });
+  await collab.waitForFunction(() => document.querySelector(".main-paper .ProseMirror")?.textContent?.includes("OWNER-LIVE-CHECK"), null, { timeout: 30_000 });
   await collab.click(".main-paper .ProseMirror");
   await collab.keyboard.type(" COLLAB-LIVE-CHECK");
-  await owner.waitForFunction(() => document.querySelector(".main-paper .ProseMirror")?.textContent?.includes("COLLAB-LIVE-CHECK"), { timeout: 30_000 });
+  await owner.waitForFunction(() => document.querySelector(".main-paper .ProseMirror")?.textContent?.includes("COLLAB-LIVE-CHECK"), null, { timeout: 30_000 });
   await owner.waitForFunction(
     () => document.querySelectorAll(".collaboration-carets__caret").length > 0,
+    null,
     { timeout: 30_000 },
   );
   await screenshot(owner, "live-presence-cursors.png");
@@ -182,12 +183,12 @@ try {
 
   await clickText(owner, "Workspace");
   await owner.waitForSelector('select[aria-label="Role for Final Collab"]', { timeout: 30_000 });
-  await owner.select('select[aria-label="Role for Final Collab"]', "COMMENTER");
+  await owner.selectOption('select[aria-label="Role for Final Collab"]', "COMMENTER");
   await waitForMemberRole(setupData.ownerToken, setupData.documentId, "Final Collab", "COMMENTER");
   await screenshot(owner, "role-change.png");
   console.log("[check] role-change UI and server state PASS");
 
-  await owner.select('select[aria-label="Role for Final Collab"]', "EDITOR");
+  await owner.selectOption('select[aria-label="Role for Final Collab"]', "EDITOR");
   await waitForMemberRole(setupData.ownerToken, setupData.documentId, "Final Collab", "EDITOR");
   const removeClicked = await owner.evaluate(() => {
     const row = [...document.querySelectorAll(".workspace-members li")]
@@ -204,6 +205,7 @@ try {
       row.textContent?.includes("Final Collab")
       && [...row.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Confirm remove"),
     ),
+    null,
     { timeout: 30_000 },
   );
   await owner.evaluate(() => {
@@ -217,27 +219,30 @@ try {
   await owner.waitForFunction(
     () => ![...document.querySelectorAll(".workspace-members li")]
       .some((row) => row.textContent?.includes("Final Collab")),
+    null,
     { timeout: 30_000 },
   );
   await screenshot(owner, "remove-member.png");
   console.log("[check] remove-member UI and server state PASS");
 
-  const commenter = await browser.newPage();
+  const commenterContext = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const commenter = await commenterContext.newPage();
   await openSession(commenter, setupData.commenterToken);
   await openDocument(commenter, setupData.title, false);
   await commenter.waitForFunction(
     () => document.querySelector('.main-paper .ProseMirror[contenteditable="false"]'),
+    null,
     { timeout: 30_000 },
   );
   await clickText(commenter, "Comments");
   await commenter.waitForSelector(".comment-form textarea", { timeout: 30_000 });
   const commentText = `Commenter check ${stamp}`;
-  await commenter.type(".comment-form textarea", commentText);
+  await commenter.fill(".comment-form textarea", commentText);
   await clickText(commenter, "Post comment");
   await commenter.waitForFunction(
     (text) => [...document.querySelectorAll(".comment-body-text")].some((item) => item.textContent?.includes(text)),
-    { timeout: 30_000 },
     commentText,
+    { timeout: 30_000 },
   );
   await screenshot(commenter, "commenter-flow.png");
   console.log("[check] COMMENTER read-only editing and posting PASS");
@@ -251,6 +256,7 @@ try {
     () => [...document.querySelectorAll(".version-history [role=status]")].some(
       (notice) => notice.textContent?.includes("Saved a version"),
     ),
+    null,
     { timeout: 30_000 },
   );
   const changedText = ` RESTORE-REMOVAL-CHECK-${stamp}`;
@@ -258,8 +264,8 @@ try {
   await owner.keyboard.type(changedText);
   await owner.waitForFunction(
     (text) => document.querySelector(".main-paper .ProseMirror")?.textContent?.includes(text),
-    { timeout: 30_000 },
     changedText.trim(),
+    { timeout: 30_000 },
   );
   await clickText(owner, "Restore");
   await clickText(owner, "Yes, restore");
@@ -267,12 +273,13 @@ try {
     () => [...document.querySelectorAll(".version-history [role=status]")].some(
       (notice) => notice.textContent?.includes("Restored."),
     ),
+    null,
     { timeout: 30_000 },
   );
   await owner.waitForFunction(
     (text) => !document.querySelector(".main-paper .ProseMirror")?.textContent?.includes(text),
-    { timeout: 30_000 },
     changedText.trim(),
+    { timeout: 30_000 },
   );
   await screenshot(owner, "version-save-restore.png");
   console.log("[check] version save and restore PASS");
@@ -283,8 +290,8 @@ try {
     (title) => [...document.querySelectorAll(".document-name-button")].some(
       (button) => button.textContent?.trim() === title,
     ),
-    { timeout: 30_000 },
     disposable.document.title,
+    { timeout: 30_000 },
   );
   await owner.evaluate((title) => {
     const row = [...document.querySelectorAll("tr")].find((r) => r.querySelector(".document-name-button")?.textContent?.trim() === title);
@@ -295,8 +302,8 @@ try {
       (row) => row.querySelector(".document-name-button")?.textContent?.trim() === title
         && [...row.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Confirm"),
     ),
-    { timeout: 30_000 },
     disposable.document.title,
+    { timeout: 30_000 },
   );
   await owner.evaluate((title) => {
     const row = [...document.querySelectorAll("tr")].find((r) => r.querySelector(".document-name-button")?.textContent?.trim() === title);
@@ -306,8 +313,8 @@ try {
     (title) => ![...document.querySelectorAll("tr")].some(
       (row) => row.querySelector(".document-name-button")?.textContent?.trim() === title,
     ),
-    { timeout: 30_000 },
     disposable.document.title,
+    { timeout: 30_000 },
   );
   const remainingDocuments = await api("GET", "/documents", setupData.ownerToken);
   assert.ok(

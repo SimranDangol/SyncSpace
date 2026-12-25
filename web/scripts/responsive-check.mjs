@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import puppeteer from "puppeteer-core";
+import { chromium } from "playwright";
 import { prisma } from "../../server/src/lib/prisma.ts";
 
 const WEB_URL = process.env.WEB_URL?.trim().replace(/\/+$/, "") ?? "";
@@ -49,15 +49,17 @@ async function shoot(page, viewportName, label) {
 let browser = null;
 let allOk = true;
 try {
-  browser = await puppeteer.launch({
+  browser = await chromium.launch({
     executablePath,
     headless: true,
     args: ["--no-sandbox", "--disable-gpu"],
   });
 
   for (const viewport of VIEWPORTS) {
-    const page = await browser.newPage();
-    await page.setViewport({ width: viewport.width, height: viewport.height });
+    const context = await browser.newContext({
+      viewport: { width: viewport.width, height: viewport.height },
+    });
+    const page = await context.newPage();
     await page.goto(WEB_URL, { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector(".role-row", { timeout: 60_000 });
     allOk = (await shoot(page, viewport.name, "login")) && allOk;
@@ -70,6 +72,7 @@ try {
         const button = row?.querySelector("button.role-signin");
         return Boolean(button && !button.disabled);
       },
+      null,
       { timeout: 60_000 },
     );
     await page.evaluate(() => {
@@ -80,12 +83,14 @@ try {
     });
     await page.waitForFunction(
       () => [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Editor"),
+      null,
       { timeout: 60_000 },
     );
     await page.waitForFunction(
       () =>
         !document.body.textContent?.includes("Loading your documents") &&
         !document.body.textContent?.includes("Loading members"),
+      null,
       { timeout: 60_000 },
     );
     allOk = (await shoot(page, viewport.name, "workspace")) && allOk;
@@ -93,9 +98,11 @@ try {
     await page.evaluate(() => {
       [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Editor")?.click();
     });
-    await page.waitForFunction(() => Boolean(document.querySelector('.ProseMirror[contenteditable="true"]')), {
-      timeout: 60_000,
-    });
+    await page.waitForFunction(
+      () => Boolean(document.querySelector('.ProseMirror[contenteditable="true"]')),
+      null,
+      { timeout: 60_000 },
+    );
     allOk = (await shoot(page, viewport.name, "editor")) && allOk;
 
     await page.evaluate(() => {
@@ -103,12 +110,13 @@ try {
     });
     await page.waitForSelector("#branch-name", { timeout: 30_000 });
     const branchName = `${branchBaseName} ${viewport.name}`.slice(0, 80);
-    await page.type("#branch-name", branchName);
+    await page.fill("#branch-name", branchName);
     await page.waitForFunction(
       () => {
         const button = document.querySelector(".branch-create-row button[type='submit']");
         return Boolean(button && !button.disabled);
       },
+      null,
       { timeout: 60_000 },
     );
     await page.evaluate(() => {

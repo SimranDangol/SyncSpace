@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import puppeteer from "puppeteer-core";
+import { chromium } from "playwright";
 
 const WEB_URL = process.env.WEB_URL?.trim().replace(/\/+$/, "") || "http://localhost:3000";
 const candidates = [
@@ -12,14 +12,15 @@ const candidates = [
 const executablePath = candidates.find((candidate) => existsSync(candidate));
 assert.ok(executablePath, "No Chrome/Edge executable found");
 
-const browser = await puppeteer.launch({
+const browser = await chromium.launch({
   executablePath,
   headless: true,
   args: ["--no-sandbox", "--disable-gpu"],
 });
 
 try {
-  const page = await browser.newPage();
+  const context = await browser.newContext();
+  const page = await context.newPage();
   for (const viewport of [
     { width: 320, height: 700 },
     { width: 390, height: 844 },
@@ -27,8 +28,8 @@ try {
     { width: 1024, height: 768 },
     { width: 1440, height: 900 },
   ]) {
-    await page.setViewport(viewport);
-    await page.goto(WEB_URL, { waitUntil: "networkidle0", timeout: 60_000 });
+    await page.setViewportSize(viewport);
+    await page.goto(WEB_URL, { waitUntil: "networkidle", timeout: 60_000 });
     await page.waitForSelector(".home-page", { timeout: 30_000 }).catch(() => undefined);
 
     const landing = await page.evaluate(() => ({
