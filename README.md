@@ -134,7 +134,8 @@ Run the project checks from the relevant folders:
 cd web
 pnpm test
 pnpm lint
-node scripts/responsive-smoke.mjs
+pnpm browser:smoke
+pnpm browser:responsive
 
 cd ../server
 pnpm test
