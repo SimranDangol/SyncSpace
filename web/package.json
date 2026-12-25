@@ -8,7 +8,11 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test"
+    "test": "node --experimental-strip-types --test",
+    "browser:smoke": "node scripts/responsive-smoke.mjs",
+    "browser:responsive": "node scripts/responsive-check.mjs",
+    "browser:demotion": "node scripts/branch-demotion-browser-e2e.mjs",
+    "browser:final": "node scripts/final-browser-checks.mjs"
   },
   "dependencies": {
     "@hocuspocus/provider": "^4.10.0",
@@ -32,7 +36,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "fake-indexeddb": "^6.2.9",
-    "puppeteer-core": "^26.1.0",
+    "playwright": "^1.55.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
   },
