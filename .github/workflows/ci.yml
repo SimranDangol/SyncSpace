@@ -81,3 +81,87 @@ jobs:
       - run: pnpm test
       - run: pnpm lint
       - run: pnpm build
+
+  browser-e2e:
+    runs-on: ubuntu-latest
+    needs: [server, web]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: syncspace_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      PORT: "1234"
+      CORS_ORIGIN: http://localhost:3000
+      APP_URL: http://localhost:3000
+      EMAIL_FROM: "SyncSpace <onboarding@resend.dev>"
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/syncspace_test
+      JWT_SECRET: ci-only-dummy-secret-not-for-production
+      NEXT_PUBLIC_API_URL: http://localhost:1234
+      NEXT_PUBLIC_WS_URL: ws://localhost:1234/collaboration
+      API_URL: http://localhost:1234
+      WEB_URL: http://localhost:3000
+      E2E_OUT_DIR: /tmp/syncspace-e2e-screenshots
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: |
+            server/pnpm-lock.yaml
+            web/pnpm-lock.yaml
+      - name: Install server & web dependencies
+        run: |
+          pnpm --dir server install --frozen-lockfile
+          pnpm --dir web install --frozen-lockfile
+      - name: Install Playwright Chromium
+        working-directory: web
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Migrate, build, and start server + web
+        run: |
+          pnpm --dir server db:migrate:deploy
+          pnpm --dir server build
+          pnpm --dir web build
+          pnpm --dir server start > /tmp/server.log 2>&1 &
+          PORT=3000 pnpm --dir web start > /tmp/web.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:1234/health > /dev/null && curl -sf http://localhost:3000 > /dev/null; then
+              echo "Server and web are ready."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Timed out waiting for server/web."
+          cat /tmp/server.log || true
+          cat /tmp/web.log || true
+          exit 1
+      - name: Run responsive smoke check
+        working-directory: web
+        run: pnpm browser:smoke
+      - name: Run collaboration, roles, comments, version restore, and delete E2E
+        working-directory: web
+        run: pnpm browser:final
+      - name: Upload E2E screenshots on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: syncspace-e2e-screenshots
+          path: |
+            /tmp/syncspace-e2e-screenshots
+            /tmp/server.log
+            /tmp/web.log
+          if-no-files-found: ignore

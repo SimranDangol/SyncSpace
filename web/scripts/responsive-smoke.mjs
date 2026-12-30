@@ -10,10 +10,9 @@ const candidates = [
   "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
 ].filter(Boolean);
 const executablePath = candidates.find((candidate) => existsSync(candidate));
-assert.ok(executablePath, "No Chrome/Edge executable found");
 
 const browser = await chromium.launch({
-  executablePath,
+  ...(executablePath ? { executablePath } : {}),
   headless: true,
   args: ["--no-sandbox", "--disable-gpu"],
 });
