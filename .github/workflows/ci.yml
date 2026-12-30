@@ -137,7 +137,7 @@ jobs:
           pnpm --dir server build
           pnpm --dir web build
           pnpm --dir server start > /tmp/server.log 2>&1 &
-          pnpm --dir web start > /tmp/web.log 2>&1 &
+          PORT=3000 pnpm --dir web start > /tmp/web.log 2>&1 &
           for i in $(seq 1 60); do
             if curl -sf http://localhost:1234/health > /dev/null && curl -sf http://localhost:3000 > /dev/null; then
               echo "Server and web are ready."
