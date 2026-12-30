@@ -480,8 +480,36 @@ function CollaborativeDocument({
     isReadOnlyRef.current = true;
     let activeProvider: HocuspocusProvider | null = null;
     let reauthAttempts = 0;
+    let roleRefreshGeneration = 0;
     let reauthFallbackTimer: ReturnType<typeof setTimeout> | null = null;
     let effectActive = true;
+    const refreshDocumentRole = async () => {
+      const generation = ++roleRefreshGeneration;
+      try {
+        const response = await fetch(
+          `${API_URL}/documents/${encodeURIComponent(documentName)}`,
+          {
+            headers: { authorization: `Bearer ${token}` },
+            cache: "no-store",
+          },
+        );
+        if (!response.ok) {
+          throw new Error(`Document role refresh failed with status ${response.status}.`);
+        }
+        const body = (await response.json()) as {
+          document?: { role?: unknown };
+        };
+        if (
+          effectActive &&
+          generation === roleRefreshGeneration &&
+          typeof body.document?.role === "string"
+        ) {
+          setDocRole(body.document.role);
+        }
+      } catch (error) {
+        console.error("Could not refresh the current document role:", error);
+      }
+    };
     const clearReauthFallback = () => {
       if (reauthFallbackTimer) {
         clearTimeout(reauthFallbackTimer);
@@ -553,6 +581,7 @@ function CollaborativeDocument({
       onAuthenticated: ({ scope }) => {
         clearReauthFallback();
         reauthAttempts = 0;
+        void refreshDocumentRole();
         setIsAuthorizationPending(false);
         const readOnly = scope === "readonly";
         isReadOnlyRef.current = readOnly;
