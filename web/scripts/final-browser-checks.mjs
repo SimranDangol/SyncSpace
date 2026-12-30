@@ -80,11 +80,30 @@ async function setup() {
   return { ownerToken, collabToken: collabSignup.token, commenterToken: commenterSignup.token, documentId, title: created.document.title };
 }
 
-async function openSession(page, token) {
+async function openSession(page, token, label = "page") {
+  // Seed sessionStorage before any app script runs. A goto -> setItem -> reload
+  // sequence races: reloading while the first load is still fetching can abort
+  // the app's /auth/me call, which makes AuthGate discard the token and land on
+  // the public home page instead of the workspace.
+  await page.context().addInitScript(
+    (value) => sessionStorage.setItem("syncspace:access-token", value),
+    token,
+  );
   await page.goto(WEB, { waitUntil: "domcontentloaded", timeout: 30_000 });
-  await page.evaluate((value) => sessionStorage.setItem("syncspace:access-token", value), token);
-  await page.reload({ waitUntil: "domcontentloaded", timeout: 30_000 });
-  await page.waitForSelector(".documents-table", { timeout: 30_000 });
+  try {
+    await page.waitForSelector(".documents-table", { timeout: 30_000 });
+  } catch (error) {
+    await screenshot(page, `open-session-${label}-BLOCKED.png`).catch(() => {});
+    const state = await page
+      .evaluate(() => ({
+        url: location.href,
+        readyState: document.readyState,
+        token: sessionStorage.getItem("syncspace:access-token") ? "set" : "missing",
+        bodyText: document.body?.innerText?.slice(0, 600) ?? "",
+      }))
+      .catch((evalError) => ({ evaluateError: String(evalError) }));
+    throw new Error(`openSession(${label}) failed; state=${JSON.stringify(state)}`, { cause: error });
+  }
 }
 
 async function openDocument(page, title, editable = true) {
@@ -153,8 +172,8 @@ try {
     });
   }
   console.log("[check] preparing owner and collaborator sessions");
-  await openSession(owner, setupData.ownerToken);
-  await openSession(collab, setupData.collabToken);
+  await openSession(owner, setupData.ownerToken, "owner");
+  await openSession(collab, setupData.collabToken, "collab");
   console.log("[check] opening the same document in two isolated browser contexts");
   await openDocument(owner, setupData.title);
   await openDocument(collab, setupData.title);
@@ -229,7 +248,7 @@ try {
 
   const commenterContext = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const commenter = await commenterContext.newPage();
-  await openSession(commenter, setupData.commenterToken);
+  await openSession(commenter, setupData.commenterToken, "commenter");
   await openDocument(commenter, setupData.title, false);
   await commenter.waitForFunction(
     () => document.querySelector('.main-paper .ProseMirror[contenteditable="false"]'),
@@ -249,7 +268,7 @@ try {
   await screenshot(commenter, "commenter-flow.png");
   console.log("[check] COMMENTER read-only editing and posting PASS");
 
-  await openSession(owner, setupData.ownerToken);
+  await openSession(owner, setupData.ownerToken, "owner");
   await openDocument(owner, setupData.title);
   await clickText(owner, "Versions");
   await owner.waitForSelector(".version-history button", { timeout: 30_000 });
@@ -269,7 +288,17 @@ try {
     changedText.trim(),
     { timeout: 30_000 },
   );
+  // The "Saved a version" notice renders before loadVersions() finishes, so the
+  // Restore button may not exist yet — wait for the version row explicitly.
+  await owner.waitForSelector(".version-history .version-restore-button", { timeout: 30_000 });
   await clickText(owner, "Restore");
+  await owner.waitForFunction(
+    () => [...document.querySelectorAll("button")].some(
+      (button) => button.textContent?.trim() === "Yes, restore",
+    ),
+    null,
+    { timeout: 30_000 },
+  );
   await clickText(owner, "Yes, restore");
   await owner.waitForFunction(
     () => [...document.querySelectorAll(".version-history [role=status]")].some(
@@ -287,7 +316,7 @@ try {
   console.log("[check] version save and restore PASS");
 
   const disposable = await api("POST", "/documents", setupData.ownerToken, { title: `Delete UI ${stamp}` });
-  await openSession(owner, setupData.ownerToken);
+  await openSession(owner, setupData.ownerToken, "owner");
   await owner.waitForFunction(
     (title) => [...document.querySelectorAll(".document-name-button")].some(
       (button) => button.textContent?.trim() === title,
