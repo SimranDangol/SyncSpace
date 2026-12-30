@@ -3,9 +3,11 @@ import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright";
 
-const API = "http://localhost:1234";
-const WEB = "http://localhost:3000";
-const OUT = "C:\\Users\\Dell\\OneDrive\\Desktop\\syc\\SyncSpace\\docs\\screenshots\\final-checks";
+const API = process.env.API_URL?.trim().replace(/\/+$/, "") || "http://localhost:1234";
+const WEB = process.env.WEB_URL?.trim().replace(/\/+$/, "") || "http://localhost:3000";
+const OUT =
+  process.env.E2E_OUT_DIR?.trim() ||
+  path.resolve(process.cwd(), "..", "docs", "screenshots", "final-checks");
 const stamp = Date.now();
 const password = "FinalCheckPassword123!";
 const accounts = {
@@ -16,12 +18,12 @@ const accounts = {
 mkdirSync(OUT, { recursive: true });
 
 const browserCandidates = [
+  process.env.BROWSER_PATH?.trim(),
   "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
   "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
   "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-];
+].filter(Boolean);
 const executablePath = browserCandidates.find(existsSync);
-assert.ok(executablePath, "No Edge/Chrome executable found");
 
 async function api(method, route, token, body) {
   const response = await fetch(API + route, {
@@ -133,7 +135,7 @@ let browser;
 try {
   const setupData = await setup();
   browser = await chromium.launch({
-    executablePath,
+    ...(executablePath ? { executablePath } : {}),
     headless: true,
     args: ["--no-sandbox", "--disable-gpu", "--window-size=1400,900"],
   });

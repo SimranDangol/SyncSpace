@@ -32,7 +32,6 @@ const BROWSER_CANDIDATES = [
   "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
 ].filter(Boolean);
 const executablePath = BROWSER_CANDIDATES.find((candidate) => existsSync(candidate));
-assert.ok(executablePath, "No Edge/Chrome installation found (set BROWSER_PATH)");
 
 async function signup(email, password, displayName) {
   const response = await fetch(`${API_URL}/auth/signup`, {
@@ -101,7 +100,7 @@ let demoted = false;
 try {
   await prepareDocument();
   browser = await chromium.launch({
-    executablePath,
+    ...(executablePath ? { executablePath } : {}),
     headless: true,
     args: ["--no-sandbox", "--disable-gpu", "--window-size=1400,900"],
   });
